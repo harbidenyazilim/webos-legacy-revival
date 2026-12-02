@@ -2,32 +2,28 @@
 
 Repo adresi: `https://github.com/harbidenyazilim/webos-legacy-revival`
 
-Televizyonunuzda **root şartı yoktur**. İhtiyacınıza göre aşağıdaki iki seçenekten uygun olanı kopyalayıp kullandığınız yapay zeka asistanına (**Claude Code**, **Cursor**, **Antigravity**, **GitHub Copilot** veya terminal erişimli herhangi bir ajana) verin:
+- **YouTube Lite (v2.1.0)** için **root gerekmez** — yalnızca LG Developer Mode + webOS Dev Manager ile kurulabilir (**Seçenek 1**).
+- **Uydu TV (v1.4.0)** ve **RAM/sistem iyileştirme betikleri (`system-scripts/`)** için **root (Homebrew Channel + `elevate-service`) gerekir** (**Seçenek 2**).
 
-- **Seçenek 1 (Rootsuz Kurulum):** Yalnızca **YouTube Lite** ve **Uydu TV** uygulamalarını LG Developer Mode + webOS Dev Manager / `ares-install` ile kurar.
-- **Seçenek 2 (Rootlu Kurulum — İsteğe Bağlı):** Uygulamalara ek olarak **Homebrew Channel** üzerinden sistem **RAM iyileştirmeleri**, arka plan gereksiz servis durdurma (`60-system-debloat`), süreç önceliklendirme (`40-uydutv-priority`), açılışta Uydu TV (`70-uydutv-autostart`) ve servis yetki yükseltme (`50-uydutv-elevate`) kurar.
+İhtiyacınıza göre aşağıdaki iki seçenekten uygun olanı kopyalayıp kullandığınız yapay zeka asistanına (**Claude Code**, **Cursor**, **Antigravity**, **GitHub Copilot** veya terminal erişimli herhangi bir ajana) verin:
 
 ---
 
-## Seçenek 1: Rootsuz Kurulum Promptu (Developer Mode — Root Gerekmez)
+## Seçenek 1: Rootsuz Kurulum Promptu (Developer Mode — Yalnızca YouTube Lite)
 
 ```text
-Bu repodaki (https://github.com/harbidenyazilim/webos-legacy-revival) YouTube Lite (v2.1.0) ve Uydu TV (v1.4.0) uygulamalarını ROOT OLMADAN kendi LG webOS televizyonuma kurmak istiyorum.
+Bu repodaki (https://github.com/harbidenyazilim/webos-legacy-revival) YouTube Lite (v2.1.0) uygulamasını ROOT OLMADAN kendi LG webOS televizyonuma kurmak istiyorum.
 
 Televizyon bilgilerim:
 - TV Yerel IP Adresi: <TV_IP_ADRESI_YAZIN> (ör. 192.168.1.50)
 - TV'de LG Developer Mode açık mı?: <Evet / Nasıl açacağımı anlat>
 
 Lütfen şu kurallara uyarak adım adım ilerle:
-1. TV'yi rootlamaya veya sistem betiklerini (`system-scripts/`) yüklemeye çalışMA — root gerektirmeyen `.ipk` kurulumunu kullan.
+1. TV'yi rootlamaya, Uydu TV'yi (`uydu-tv/`) veya sistem betiklerini (`system-scripts/`) yüklemeye çalışMA — Uydu TV korumalı `com.webos.service.tv.broadcast` servisini kullandığı için root + `elevate-service` gerektirir; rootsuz ortamda yalnızca YouTube Lite çalışır.
 2. Rootsuz kullanımda TV'deki Developer Mode uygulamasını KESİNLİKLE SİLMEMEM gerektiğini unutma.
-3. Bilgisayarımda `ares-install` veya `webOS Dev Manager` CLI/aracı varsa onunla, yoksa bana adım adım webOS Dev Manager üzerinden şu iki hazır IPK dosyasını yüklememe rehberlik et (veya istersem `build.py` ile yeniden derle):
+3. Bilgisayarımda `ares-install` veya `webOS Dev Manager` CLI/aracı varsa onunla, yoksa bana adım adım webOS Dev Manager üzerinden şu hazır IPK dosyasını yüklememe rehberlik et (veya istersem `python youtube-lite/build.py` ile yeniden derle):
    - `youtube-lite/org.local.ytlite_2.1.0_all.ipk`
-   - `uydu-tv/org.local.uydutv_1.4.0_all.ipk`
-4. Kurulum sonrası:
-   - YouTube Lite içinde Google hesabı bağlamak için Yeşil tuş (`google.com/device`),
-   - Uydu TV içinde `LIST`, `BACK` (son 2 kanal arası geçiş), `INFO` ve `EXIT` kısayollarını özetle.
-   - Eğer Uydu TV açılırken `not permitted to send to com.webos.service.tv.broadcast` yetki hatası verirse, bunun bazı webOS sürümlerinde yalnızca rootlu servis yükseltme (`elevate-service`) ile çözüldüğünü açıkça belirt.
+4. Kurulum sonrası YouTube Lite içinde Google hesabı bağlamak için Yeşil tuş (`google.com/device`), Arama için Sarı, SponsorBlock ve Kalite kısayollarını özetle.
 ```
 
 ---

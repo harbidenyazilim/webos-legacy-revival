@@ -1,17 +1,18 @@
 # webOS Legacy Revival — Eski LG Smart TV'ler İçin Hızlandırma, Uydu TV ve YouTube Lite Paketi
 
-> **English summary:** Open-source toolkit to improve responsiveness and usability on legacy LG webOS TVs (tested on LG `49UF8507-ZB` running webOS `2.2.3`). Installing the apps (**YouTube Lite** and **Uydu TV**) does not require root (Developer Mode / webOS Dev Manager is enough); root (**Homebrew Channel**) is optional and adds RAM/system optimization scripts (`init.d`), autostart, and service elevation if required by your firmware. See [`AI-PROMPT.md`](AI-PROMPT.md) for AI-assisted setup.
+> **English summary:** Open-source toolkit to improve responsiveness and usability on legacy LG webOS TVs (tested on LG `49UF8507-ZB` running webOS `2.2.3`). **YouTube Lite** runs completely root-free (Developer Mode / webOS Dev Manager). **Uydu TV** (which accesses LG's protected `com.webos.service.tv.broadcast` service) and the optional RAM/system optimization scripts (`system-scripts/`) require **root (Homebrew Channel + `elevate-service`)**. See [`AI-PROMPT.md`](AI-PROMPT.md) for AI-assisted setup.
 
 Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri yavaşlayan ve resmi YouTube uygulaması kasan eski nesil LG webOS televizyonları (özellikle webOS 2.x / 3.x modelleri) daha akıcı ve kararlı kullanmak için hazırlanmış açık kaynaklı uygulama ve sistem optimizasyon paketi.
 
-> **Önemli Not — Root Gerekmiyor!**  
-> **Uydu TV** ve **YouTube Lite** uygulamalarını kurup kullanmak için televizyonunuzun **rootlu olması gerekmez**; LG'nin resmi **Developer Mode** uygulaması ve **webOS Dev Manager** ile doğrudan `.ipk` olarak yüklenebilir.  
-> **Root (Homebrew Channel)** tamamen isteğe bağlıdır ve yalnızca TV genelinde ek **RAM iyileştirmeleri**, arka plan gereksiz servis durdurma (debloat), süreç önceliklendirme ve açılışta otomatik başlatma betikleri (`system-scripts/`) için gerekir.
+> **Root Gereksinimi Özeti (Net Ayrım):**  
+> - **YouTube Lite (`v2.1.0`) için ROOT GEREKMEZ:** LG'nin resmi **Developer Mode** uygulaması ve **webOS Dev Manager** üzerinden doğrudan `.ipk` olarak yüklenip çalışır.  
+> - **Uydu TV (`v1.4.0`) için ROOT GEREKLİDİR:** Doğrudan LG'nin korumalı dahili uydu yayın servisine (`com.webos.service.tv.broadcast/open`) bağlandığı için rootsuz cihazlarda webOS güvenlik katmanı bu çağrıyı engeller (**Homebrew Channel + `elevate-service`** gerekir).  
+> - **Sistem ve RAM İyileştirme Betikleri (`system-scripts/`) için ROOT GEREKLİDİR:** İsteğe bağlı olarak TV genelinde RAM iyileştirmeleri, arka plan gereksiz servis durdurma (debloat), süreç önceliklendirme ve açılışta otomatik başlatma sağlar.
 
 Bu pakette neler var?
-- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0` — Rootsuz `.ipk` ile kurulabilir\*)**: Stok Live TV yerine iyileştirilmiş kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş geçiş.
 - **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0` — Rootsuz `.ipk` ile kurulabilir)**: Düşük servis RAM tüketimi (boşta ~31 MB, 1080p HD ara bellekleme sırasında ~57 MB `VmRSS`), reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
-- **[`system-scripts/`](system-scripts/) (Yalnızca Rootlu TV'ler için — İsteğe bağlı RAM ve sistem iyileştirmeleri)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine öncelik veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0` — Rootlu TV + `elevate-service` gerektirir)**: Stok Live TV yerine iyileştirilmiş kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş geçiş.
+- **[`system-scripts/`](system-scripts/) (Rootlu TV'ler için — İsteğe bağlı RAM ve sistem iyileştirmeleri)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine öncelik veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
 
 ---
 
@@ -20,12 +21,10 @@ Bu pakette neler var?
 | Özellik / Bileşen | Rootsuz TV (Developer Mode) | Rootlu TV (Homebrew Channel) |
 | :--- | :--- | :--- |
 | **YouTube Lite (`org.local.ytlite_2.1.0_all.ipk`)** | ✅ Doğrudan kurulur ve çalışır | ✅ Kurulur + `/var/lib/webosbrew` kalıcı OAuth & öncelik koruması |
-| **Uydu TV (`org.local.uydutv_1.4.0_all.ipk`)** | ✅ `.ipk` olarak kurulur\* | ✅ Kurulur + otomatik `50-uydutv-elevate` ile tam yayın hattı erişimi |
+| **Uydu TV (`org.local.uydutv_1.4.0_all.ipk`)** | ❌ Korumalı `tv.broadcast` servisine erişim yetkisi yok | ✅ `50-uydutv-elevate` (`elevate-service`) ile tam yayın hattı erişimi |
 | **RAM / Bellek İyileştirmeleri (`60-system-debloat`)** | ❌ Sistem servislerini durdurma yetkisi yok | ✅ Boşta `~440–490 MB` kullanılabilir RAM, `0 MB` swap |
 | **CPU / OOM Önceliklendirme (`40-uydutv-priority`)** | ❌ Root kabuğu gerektirir | ✅ Uydu TV, `tvservice`, `iepg` ve YouTube Lite süreçlerini korur |
 | **Açılışta Doğrudan Uydu TV (`70-uydutv-autostart`)** | ❌ Root `init.d` gerektirir | ✅ Soğuk açılışta stok Live TV yerine Uydu TV'yi başlatır |
-
-*\*Not: Çoğu webOS kurulumunda uygulamalar rootsuz `.ipk` ile doğrudan çalışır; ancak bazı sıkılaştırılmış webOS sürümlerinde Uydu TV yayın hattını açarken `not permitted to send to com.webos.service.tv.broadcast` yetki hatası alırsanız Homebrew `elevate-service` için root (Bölüm B) gerekir.*
 
 ---
 
@@ -75,8 +74,8 @@ Bu repodaki (https://github.com/harbidenyazilim/webos-legacy-revival) Uydu TV (v
 TV IP Adresim: <TV_IP_ADRESI>
 
 Önce TV'min rootlu (Homebrew Channel + Telnet port 23) olup olmadığını kontrol et veya bana sor:
-- ROOTSUZSA: Yalnızca Developer Mode / webOS Dev Manager (`ares-install`) üzerinden `.ipk` paketlerini kur (`youtube-lite/org.local.ytlite_2.1.0_all.ipk` ve `uydu-tv/org.local.uydutv_1.4.0_all.ipk`); `system-scripts/` yükleme ve Developer Mode uygulamasını kesinlikle SİLME.
-- ROOTLUYSA: Önce `com.palmdts.devmode` ve `Quick Start+` kontrolü yap, ardından `deploy.py` ile uygulamaları ve isteğim doğrultusunda `system-scripts/install.py` ile RAM/sistem iyileştirmelerini kur ve doğrula.
+- ROOTSUZSA: Yalnızca Developer Mode / webOS Dev Manager (`ares-install`) üzerinden `youtube-lite/org.local.ytlite_2.1.0_all.ipk` paketini kur; `uydu-tv` (rootlu servis yükseltme ister) ve `system-scripts/` yükleme, Developer Mode uygulamasını kesinlikle SİLME.
+- ROOTLUYSA: Önce `com.palmdts.devmode` ve `Quick Start+` kontrolü yap, ardından `deploy.py` ile Uydu TV + YouTube Lite uygulamalarını (servis yükseltmesiyle) ve isteğim doğrultusunda `system-scripts/install.py` ile RAM/sistem iyileştirmelerini kur ve doğrula.
 ```
 
 Tam sürüm (Rootsuz ve Rootlu ayrı promptlar) için: [`AI-PROMPT.md`](AI-PROMPT.md)
@@ -87,9 +86,9 @@ Tam sürüm (Rootsuz ve Rootlu ayrı promptlar) için: [`AI-PROMPT.md`](AI-PROMP
 
 ## Kurulum Rehberi (Rootsuz ve Rootlu Ayrı)
 
-### Bölüm A — Rootsuz Kurulum (Root Gerekmez: Developer Mode + webOS Dev Manager)
+### Bölüm A — Rootsuz Kurulum (Root Gerekmez: Yalnızca YouTube Lite)
 
-Televizyonunuzu **rootlamadan** yalnızca **YouTube Lite** ve **Uydu TV** uygulamalarını kurmak için bu bölümü izleyin:
+Televizyonunuzu **rootlamadan** yalnızca **YouTube Lite** uygulamasını kurmak için bu bölümü izleyin (**Uydu TV** ve `system-scripts/` için *Bölüm B*'deki rootlu kurulum gerekir):
 
 1. **TV'de Developer Mode'u Açın:**
    - TV'nizdeki **LG Content Store**'dan **Developer Mode** uygulamasını yükleyin (LG geliştirici hesabı ile ücretsiz giriş yapılır).
@@ -97,16 +96,14 @@ Televizyonunuzu **rootlamadan** yalnızca **YouTube Lite** ve **Uydu TV** uygula
    - *(Önemli: Rootsuz kullanımda Developer Mode uygulamasını TV'den **SİLMEYİN**; süre sayacı azaldığında ara sıra "Extend" butonuna basmanız yeterlidir.)*
 2. **Bilgisayardan Bağlanın:**
    - Bilgisayarınıza [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) (veya LG CLI `ares-install`) kurun ve aynı Wi-Fi/ağ üzerinden TV'nizin IP adresine bağlanın.
-3. **Hazır `.ipk` Paketlerini Yükleyin:**
-   - Repodaki hazır paketleri TV'ye kurun (veya `python youtube-lite/build.py` / `python uydu-tv/build.py` ile kendiniz paketleyin):
-     - `youtube-lite/org.local.ytlite_2.1.0_all.ipk` → Doğrudan kurulur ve çalışır.
-     - `uydu-tv/org.local.uydutv_1.4.0_all.ipk` → Doğrudan kurulur; açılışta `not permitted to send to com.webos.service.tv.broadcast` hatası görürseniz webOS sürümünüz servis yetkisi istiyor demektir, bu durumda *Bölüm B*'deki rootlu servis yükseltme adımı gerekir.
+3. **YouTube Lite `.ipk` Paketini Yükleyin:**
+   - Repodaki hazır `youtube-lite/org.local.ytlite_2.1.0_all.ipk` dosyasını TV'ye kurun (veya `python youtube-lite/build.py` ile kendiniz paketleyin) — doğrudan rootsuz çalışır.
 
 ---
 
-### Bölüm B — Rootlu Kurulum (İsteğe Bağlı: RAM İyileştirmeleri, Debloat, Otomatik Başlatma ve Servis Yükseltme)
+### Bölüm B — Rootlu Kurulum (Uydu TV + YouTube Lite + RAM/Sistem İyileştirmeleri)
 
-> **Kimler için?** Televizyonunda **Homebrew Channel (root + Telnet)** kurulu olan ve uygulamalara ek olarak sistem **RAM iyileştirmeleri**, arka plan gereksiz servislerin uyutulması (`60-system-debloat`), süreç önceliklendirme (`40-uydutv-priority`), soğuk açılışta Uydu TV (`70-uydutv-autostart`) veya servis yetki yükseltme (`50-uydutv-elevate`) isteyen kullanıcılar içindir. Bu repo root/exploit işlemi içermez. Bilgisayarınızda **Python 3** yüklü olması yeterlidir (ek kütüphane veya webOS SDK gerektirmez).
+> **Kimler için?** Televizyonunda **Homebrew Channel (root + Telnet)** kurulu olan ve korumalı yayın hattına erişen **Uydu TV**'yi kurmak, ek olarak sistem **RAM iyileştirmeleri**, arka plan gereksiz servislerin uyutulması (`60-system-debloat`), süreç önceliklendirme (`40-uydutv-priority`) veya soğuk açılışta Uydu TV (`70-uydutv-autostart`) kullanmak isteyenler içindir. Bu repo root/exploit işlemi içermez. Bilgisayarınızda **Python 3** yüklü olması yeterlidir (ek kütüphane veya webOS SDK gerektirmez).
 
 #### 0. Rootlu TV'ler İçin Kritik Kontrol (Mutlaka Yapın!)
 - TV'de Root işlemini tamamladıktan sonra **LG Developer Mode (`com.palmdts.devmode`) uygulamasını TV'den silmiş/kaldırmış** olun. Aksi halde 2. yeniden başlatmada root ve tüm yüklediğiniz uygulamalar silinebilir (detaylar aşağıda *Sorun #1*'de; rootsuz kullanımda ise silinmez, yalnızca Bölüm B için geçerlidir).
@@ -122,12 +119,14 @@ cd webos-legacy-revival
 TV'nizin IP adresini `TV Ayarları > Ağ` bölümünden öğrenip şu komutları çalıştırın (scriptler IPK'yı oluşturur, Telnet üzerinden yükler, Homebrew servis yetkilerini verir ve başlatır):
 
 ```bash
-# 1) Uydu TV v1.4.0
+# 1) Uydu TV v1.4.0 (elevate-service ile yayın yetkisi verir)
 python uydu-tv/deploy.py --host 192.168.1.XXX
 
 # 2) YouTube Lite v2.1.0
 python youtube-lite/deploy.py --host 192.168.1.XXX
 ```
+
+*(Eğer `.ipk` dosyasını `deploy.py` yerine **webOS Dev Manager** ile manuel yüklediyseniz, rootlu SSH/Telnet oturumunda servis yetkisini vermek için şu komutları çalıştırmanız gerekir: `/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service org.local.uydutv.service && ls-control scan-services && pkill -f org.local.uydutv.service`)*
 
 #### 3. RAM / Sistem İyileştirme ve Otomatik Başlatma Betiklerini Yükleyin
 ```bash
@@ -240,12 +239,17 @@ Bu projeyi geliştirirken eski webOS cihazlarda karşılaştığımız tüm krit
   2. `Quick Start+` ayarını kapatın.
   3. İki yeniden başlatma arasında en az ~60 saniye bekleyin.
 
-### 2. `Servis başlatılamadı: not permitted to send to com.webos.service.tv.broadcast`
-- **Sorun:** IPK başarıyla yüklenmesine rağmen Uydu TV yayın hattını açarken yetki hatası veriyordu.
-- **Kök Neden:** `webos-service` kütüphanesi varsayılan olarak sadece `com.palm.`, `com.lge.` ve `com.webos.` önekli servislerde özel bus (`privateHandle`) üzerinden gönderim yapıyor; `org.local.*` servisleri public bus'ta kaldığı için korumalı `tv.broadcast` servisine ulaşamıyor.
-- **Çözüm:** Çift katmanlı çözüm uygulandı:
-  1. `service.js` başında `if (service.privateHandle) { service.sendingHandle = service.privateHandle; }` satırı eklendi.
-  2. Homebrew `elevate-service` + `ls-control scan-services` hem kurulumda hem her açılışta (`50-uydutv-elevate`) çalıştırıldı.
+### 2. `Servis başlatılamadı: not permitted to send to com.webos.service.tv.broadcast` (webOS 2.x) veya `Denied method call "open" for category "/"` (webOS 3.5+)
+- **Sorun:** IPK başarıyla yüklenmesine rağmen Uydu TV yayın hattını açarken webOS 2.x cihazlarda `not permitted to send to com.webos.service.tv.broadcast`, webOS 3.5+ cihazlarda (ör. LG `49SJ800V`) ise `Denied method call "open" for category "/"` yetki hatası veriyor.
+- **Kök Neden:** `com.webos.service.tv.broadcast/open` LG tarafından korunan (privileged) bir sistem servisidir; rootsuz (Developer Mode) kurulumlarda bu servis dış uygulamalara kapalıdır. Rootlu sistemlerde ise `webos-service` varsayılan olarak sadece `com.palm.`, `com.lge.` ve `com.webos.` önekli servislerde özel bus (`privateHandle`) üzerinden gönderim yaptığı için ve/veya `elevate-service` henüz çalıştırılmadığı için `org.local.uydutv.service` reddedilir.
+- **Çözüm (Rootlu TV gerektirir):**
+  1. `service.js` başında `if (service.privateHandle) { service.sendingHandle = service.privateHandle; }` satırı zaten mevcuttur.
+  2. Rootlu SSH/Telnet oturumunda `elevate-service` çalıştırılıp bus yenilenmelidir (bunu `uydu-tv/deploy.py` ve açılış betiği `50-uydutv-elevate` otomatik yapar; IPK'yı manuel yüklediyseniz el ile çalıştırın):
+     ```sh
+     /media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service org.local.uydutv.service
+     ls-control scan-services
+     pkill -f org.local.uydutv.service
+     ```
 
 ### 3. Node.js Servisinin 5 Saniye Sonra Kapanması (`activityManager` Timeout)
 - **Sorun:** Kanal değiştirme veya YouTube video proxy'si çalışırken Node servisi 5 saniye sonra kendiliğinden sonlanıyor, bağlantı kopuyordu.
