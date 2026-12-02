@@ -1,11 +1,13 @@
 # Yapay Zeka Asistanı Kurulum Promptu / AI Assistant Prompt
 
-Aşağıdaki metni kopyalayıp kullandığınız yapay zeka asistanına (**Claude Code**, **Cursor**, **Antigravity**, **GitHub Copilot** veya terminal erişimli herhangi bir ajana) verin ve `TV_IP` kısmına kendi televizyonunuzun yerel ağ IP adresini yazın.
+Repo adresi: `https://github.com/harbidenyazilim/webos-legacy-revival`
+
+Aşağıdaki metni kopyalayıp kullandığınız yapay zeka asistanına (**Claude Code**, **Cursor**, **Antigravity**, **GitHub Copilot** veya terminal erişimli herhangi bir ajana) verin ve `<TV_IP_ADRESI_YAZIN>` kısmına kendi televizyonunuzun yerel ağ IP adresini yazın.
 
 ---
 
 ```text
-Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.1.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
+Bu repodaki (https://github.com/harbidenyazilim/webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.1.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
 
 Televizyon bilgilerim:
 - TV Yerel IP Adresi: <TV_IP_ADRESI_YAZIN> (ör. 192.168.1.50)

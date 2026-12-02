@@ -1,13 +1,32 @@
 # webOS Legacy Revival — Eski LG Smart TV'ler İçin Hızlandırma, Uydu TV ve YouTube Lite Paketi
 
-> **English summary:** Open-source toolkit to revive legacy LG webOS TVs (tested on webOS 2.x, compatible with 2.x/3.x). Includes **Uydu TV** (fast DVB-S/S2 live TV replacement with smart channel cleanup, categories & EPG), **YouTube Lite** (~31 MB RAM ad-free YouTube client with SponsorBlock, LG MPEG-DASH HD playback & Google OAuth), and safe **reversible runtime optimization scripts** (`init.d`). Assumes your TV already has Homebrew Channel root access. See [`AI-PROMPT.md`](AI-PROMPT.md) for zero-effort AI-assisted setup.
+> **English summary:** Open-source toolkit to improve responsiveness and usability on legacy LG webOS TVs (tested on LG `49UF8507-ZB` running webOS `2.2.3`). Includes **Uydu TV** (streamlined DVB-S/S2 live TV replacement with smart channel cleanup, categories & EPG), **YouTube Lite** (low-memory ~31–58 MB service RSS ad-free YouTube client with SponsorBlock, LG MPEG-DASH HD playback & Google OAuth), and safe **reversible runtime optimization scripts** (`init.d`). Assumes your TV already has Homebrew Channel root access. See [`AI-PROMPT.md`](AI-PROMPT.md) for AI-assisted setup.
 
-Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri yavaşlayan ve resmi YouTube uygulaması kasan eski nesil LG webOS televizyonları (özellikle webOS 2.x / 3.x modelleri) sıfırdan hayata döndüren açık kaynaklı uygulama ve sistem optimizasyon paketi.
+Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri yavaşlayan ve resmi YouTube uygulaması kasan eski nesil LG webOS televizyonları (özellikle webOS 2.x / 3.x modelleri) daha akıcı ve kararlı kullanmak için hazırlanmış açık kaynaklı uygulama ve sistem optimizasyon paketi.
 
 Bu pakette neler var?
-- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0`)**: Stok Live TV yerine ultra hızlı kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş zapping.
-- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0`)**: Sadece ~31 MB servis RAM tüketimi, reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
-- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine yüksek CPU/OOM önceliği veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0`)**: Stok Live TV yerine iyileştirilmiş kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş geçiş.
+- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0`)**: Düşük servis RAM tüketimi (boşta ~31 MB, 1080p HD ara bellekleme sırasında ~57 MB `VmRSS`), reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
+- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine öncelik veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+
+---
+
+## Test Edilen Cihaz ve Donanım Özellikleri
+
+Bu projedeki uygulamalar, bellek ölçümleri ve sistem betikleri aşağıdaki gerçek donanım üzerinde geliştirilip doğrulanmıştır:
+
+| Özellik | Değer |
+| :--- | :--- |
+| **TV Modeli** | LG `49UF8507-ZB` (`UHD: true`) |
+| **webOS / Firmware** | webOS TV `2.2.3` (`sdkVersion: 2.2.0`), Firmware `04.06.25` |
+| **Anakart / İşlemci** | `LM15U_DVB_EU` (`monaco`) — 4 çekirdekli `ARMv7` (`armv7l`) |
+| **Linux Çekirdeği** | `3.10.23-p.21.biscayne.lm15u.11` (`SMP PREEMPT`) |
+| **Bellek (RAM / Swap)** | `1443 MB` kullanılabilir RAM (~1.5 GB) + `575 MB` swap |
+| **Optimizasyon Sonrası Boş Bellek** | `~440–490 MB` kullanılabilir (`-/+ buffers/cache`), `0 MB` swap kullanımı |
+| **Çalışma Ortamı** | `Node.js v0.10.25` (Luna servisleri) + `Qt5WebKit 5.2` (`1280x720` arayüz) |
+| **Yayın Alıcısı** | Dahili DVB alıcısı (`LM15U_DVB_EU`, Uydu / DVB-S2 ile test edildi) |
+
+> Benzer donanıma ve webOS 2.x / 3.x sürümüne sahip diğer LG televizyonlarda da aynı mimari geçerlidir; modele göre kumanda tuş kodları veya `tv.broadcast` alanları küçük farklılıklar gösterebilir.
 
 ---
 
@@ -26,9 +45,9 @@ Bu pakette neler var?
 
 ---
 
-## En Kolay Yol: Yapay Zeka ile 5 Dakikada Kurulum
+## Yapay Zeka Asistanı ile Kurulum
 
-Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu bilgisayarınıza indirin (veya doğrudan linkini verin) ve **[`AI-PROMPT.md`](AI-PROMPT.md)** içindeki hazır promptu **Claude Code, Cursor, Antigravity veya GitHub Copilot** gibi bir yapay zeka asistanına yapıştırın. Sadece TV'nizin yerel IP adresini yazmanız yeterli — asistan bağlantıyı test eder, tehlikeli ayarları (ör. Developer Mode kalıntısı) kontrol eder, IPK'ları derleyip yükler ve her şeyi doğrular.
+Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu (`https://github.com/harbidenyazilim/webos-legacy-revival`) bilgisayarınıza indirin ve **[`AI-PROMPT.md`](AI-PROMPT.md)** içindeki hazır promptu **Claude Code, Cursor, Antigravity veya GitHub Copilot** gibi bir yapay zeka asistanına yapıştırın. Sadece TV'nizin yerel IP adresini yazmanız yeterli — asistan bağlantıyı test eder, riskli ayarları (ör. Developer Mode kalıntısı) kontrol eder, IPK'ları derleyip yükler ve sonuçları doğrular.
 
 <details>
 <summary>Hemen kopyala-yapıştır için AI Promptunu burada aç</summary>
@@ -88,9 +107,9 @@ python system-scripts/install.py --host 192.168.1.XXX
 ## Uygulama Özellikleri ve Kumanda Tuşları
 
 ### 1. Uydu TV (`org.local.uydutv` v1.4.0)
-Stok `com.webos.app.livetv` arayüzünün hantal QML/Web katmanı yerine doğrudan `com.webos.service.tv.broadcast` Luna servisine bağlı, ultra hafif HTML5/JS uydu alıcı arayüzü.
+Stok `com.webos.app.livetv` arayüzünün ağır QML/Web katmanı yerine doğrudan `com.webos.service.tv.broadcast` Luna servisine bağlı, hafif HTML5/JS uydu alıcı arayüzü.
 
-- **Uyarlanabilir Hızlı Zapping:** Ardışık kanal basışlarında donanım kilidini boğmamak için Luna servis tarafında kuyruk birleştirme (`tuneQueue.pending`), kullanıcı durduğunda yalnızca en son hedef kanala geçer.
+- **Uyarlanabilir Kanal Geçişi:** Ardışık kanal basışlarında donanım kilidini boğmamak için Luna servis tarafında kuyruk birleştirme (`tuneQueue.pending`), kullanıcı durduğunda yalnızca en son hedef kanala geçer.
 - **Akıllı Kanal Sıralama ve Temizlik:**
   - Şifreli/abonelik gerektiren kanalları otomatik gizler.
   - Sinyal vermeyen veya boş kanalları otomatik tespit edip işaretler/temiz tutar (`localStorage` ile kalıcı hafıza).
@@ -114,9 +133,9 @@ Stok `com.webos.app.livetv` arayüzünün hantal QML/Web katmanı yerine doğrud
 ---
 
 ### 2. YouTube Lite (`org.local.ytlite` v2.1.0)
-Eski TV'lerin 768 MB – 1.5 GB RAM sınırında takılmadan çalışacak şekilde sıfırdan yazılmış hafif YouTube istemcisi:
+Eski TV'lerin 768 MB – 1.5 GB RAM sınırında kararlı çalışacak şekilde sıfırdan yazılmış hafif YouTube istemcisi:
 
-- **~31 MB Servis Belleği & RAM Dostu Tasarım:** Resmi uygulamadaki ağır Cobalt/WebGL arayüzü yerine sade kartlı 720p grid arayüzü. Video açıldığında arka plan kart görsellerini DOM'dan temizleyerek donanım kod çözücüye boş GPU/sistem belleği bırakır.
+- **Düşük Bellek Kullanımı (~31–58 MB Servis RAM'i):** Resmi uygulamadaki ağır Cobalt/WebGL arayüzü yerine sade kartlı 720p grid arayüzü. Video açıldığında arka plan kart görsellerini DOM'dan temizleyerek donanım kod çözücüye boş GPU/sistem belleği bırakır.
 - **Reklamsız + SponsorBlock:** Reklamları atlar, video içi sponsor/intro/outro bölümlerini SponsorBlock API üzerinden otomatik geçer.
 - **LG Donanım 1080p/720p Oynatma (Yerel Proxy + MPEG-DASH):** Video ve ses akışlarını birleştirmek için QtWebKit'in eski MSE motorunu zorlamak yerine, Node servisindeki yerleşik HTTP proxy (`maxSockets=32`, otomatik yeniden deneme + şeffaf `403` akış yenileme) üzerinden `sidx` atomlarını parse edip `SegmentList` `.mpd` manifesti üretir ve LG'ye özel `MPEG-DASH` `mediaOption` ile donanım dekoderine verir. Sorun çıkan durumlarda konum kaybetmeden akışı yeniler ve adım adım düşük DASH/MP4 kalitelerine geçer.
 - **Google Hesabı Girişi:** `google.com/device` (TV OAuth) ile güvenli oturum açarak **Abonelikler**, **Ana Sayfa Önerileri** ve **Beğenilenler** akışınızı senkronize eder (`ytlite_auth.json` sadece TV içinde saklanır).
@@ -197,7 +216,7 @@ Bu projeyi geliştirirken eski webOS cihazlarda karşılaştığımız tüm krit
 
 ### 4. YouTube'da `MediaSource.addSourceBuffer` ile Siyah Ekran / `SIGABRT` Çökmesi
 - **Sorun:** Standart DASH/MSE 1.0 oynatıcıları eski `QtWebProcess` üzerinde `SIGABRT` ile uygulamayı çökertiyordu.
-- **Çözüm:** Tarayıcıdaki MSE motoru hiç kullanılmadı. Bunun yerine Node servisindeki yerel HTTP proxy video/ses akışlarının `sidx` indeksini okuyup **LG televizyonun yerel medya oynatıcısının beklediği** `type='application/dash+xml;mediaOption={"mediaTransportType":"MPEG-DASH"}'` uyumlu `SegmentList` `.mpd` manifestini üretir; hata veren nadir akışlarda anında tek dosya MP4 formatına düşer.
+- **Çözüm:** Tarayıcıdaki MSE motoru hiç kullanılmadı. Bunun yerine Node servisindeki yerel HTTP proxy video/ses akışlarının `sidx` indeksini okuyup **LG televizyonun yerel medya oynatıcısının beklediği** `type='application/dash+xml;mediaOption={"mediaTransportType":"MPEG-DASH"}'` uyumlu `SegmentList` `.mpd` manifestini üretir; hata veren durumlarda otomatik olarak düşük DASH kalitelerine veya mevcutsa MP4 formatına düşer.
 
 ### 5. TV Açılışında Stok Live TV'nin Tekrar Öne Çıkması (Boot Race Condition)
 - **Sorun:** Açılışta Uydu TV başlatılsa bile webOS'un kendi `com.webos.app.livetv` uygulaması birkaç saniye sonra öne gelip Uydu TV'yi arkaya itiyordu.
