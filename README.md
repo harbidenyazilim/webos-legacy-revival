@@ -1,13 +1,31 @@
 # webOS Legacy Revival — Eski LG Smart TV'ler İçin Hızlandırma, Uydu TV ve YouTube Lite Paketi
 
-> **English summary:** Open-source toolkit to improve responsiveness and usability on legacy LG webOS TVs (tested on LG `49UF8507-ZB` running webOS `2.2.3`). Includes **Uydu TV** (streamlined DVB-S/S2 live TV replacement with smart channel cleanup, categories & EPG), **YouTube Lite** (low-memory ~31–58 MB service RSS ad-free YouTube client with SponsorBlock, LG MPEG-DASH HD playback & Google OAuth), and safe **reversible runtime optimization scripts** (`init.d`). Assumes your TV already has Homebrew Channel root access. See [`AI-PROMPT.md`](AI-PROMPT.md) for AI-assisted setup.
+> **English summary:** Open-source toolkit to improve responsiveness and usability on legacy LG webOS TVs (tested on LG `49UF8507-ZB` running webOS `2.2.3`). Installing the apps (**YouTube Lite** and **Uydu TV**) does not require root (Developer Mode / webOS Dev Manager is enough); root (**Homebrew Channel**) is optional and adds RAM/system optimization scripts (`init.d`), autostart, and service elevation if required by your firmware. See [`AI-PROMPT.md`](AI-PROMPT.md) for AI-assisted setup.
 
 Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri yavaşlayan ve resmi YouTube uygulaması kasan eski nesil LG webOS televizyonları (özellikle webOS 2.x / 3.x modelleri) daha akıcı ve kararlı kullanmak için hazırlanmış açık kaynaklı uygulama ve sistem optimizasyon paketi.
 
+> **Önemli Not — Root Gerekmiyor!**  
+> **Uydu TV** ve **YouTube Lite** uygulamalarını kurup kullanmak için televizyonunuzun **rootlu olması gerekmez**; LG'nin resmi **Developer Mode** uygulaması ve **webOS Dev Manager** ile doğrudan `.ipk` olarak yüklenebilir.  
+> **Root (Homebrew Channel)** tamamen isteğe bağlıdır ve yalnızca TV genelinde ek **RAM iyileştirmeleri**, arka plan gereksiz servis durdurma (debloat), süreç önceliklendirme ve açılışta otomatik başlatma betikleri (`system-scripts/`) için gerekir.
+
 Bu pakette neler var?
-- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0`)**: Stok Live TV yerine iyileştirilmiş kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş geçiş.
-- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0`)**: Düşük servis RAM tüketimi (boşta ~31 MB, 1080p HD ara bellekleme sırasında ~57 MB `VmRSS`), reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
-- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine öncelik veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0` — Rootsuz `.ipk` ile kurulabilir\*)**: Stok Live TV yerine iyileştirilmiş kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş geçiş.
+- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0` — Rootsuz `.ipk` ile kurulabilir)**: Düşük servis RAM tüketimi (boşta ~31 MB, 1080p HD ara bellekleme sırasında ~57 MB `VmRSS`), reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
+- **[`system-scripts/`](system-scripts/) (Yalnızca Rootlu TV'ler için — İsteğe bağlı RAM ve sistem iyileştirmeleri)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine öncelik veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+
+---
+
+## Rootsuz vs Rootlu: Neler Yapılabilir?
+
+| Özellik / Bileşen | Rootsuz TV (Developer Mode) | Rootlu TV (Homebrew Channel) |
+| :--- | :--- | :--- |
+| **YouTube Lite (`org.local.ytlite_2.1.0_all.ipk`)** | ✅ Doğrudan kurulur ve çalışır | ✅ Kurulur + `/var/lib/webosbrew` kalıcı OAuth & öncelik koruması |
+| **Uydu TV (`org.local.uydutv_1.4.0_all.ipk`)** | ✅ `.ipk` olarak kurulur\* | ✅ Kurulur + otomatik `50-uydutv-elevate` ile tam yayın hattı erişimi |
+| **RAM / Bellek İyileştirmeleri (`60-system-debloat`)** | ❌ Sistem servislerini durdurma yetkisi yok | ✅ Boşta `~440–490 MB` kullanılabilir RAM, `0 MB` swap |
+| **CPU / OOM Önceliklendirme (`40-uydutv-priority`)** | ❌ Root kabuğu gerektirir | ✅ Uydu TV, `tvservice`, `iepg` ve YouTube Lite süreçlerini korur |
+| **Açılışta Doğrudan Uydu TV (`70-uydutv-autostart`)** | ❌ Root `init.d` gerektirir | ✅ Soğuk açılışta stok Live TV yerine Uydu TV'yi başlatır |
+
+*\*Not: Çoğu webOS kurulumunda uygulamalar rootsuz `.ipk` ile doğrudan çalışır; ancak bazı sıkılaştırılmış webOS sürümlerinde Uydu TV yayın hattını açarken `not permitted to send to com.webos.service.tv.broadcast` yetki hatası alırsanız Homebrew `elevate-service` için root (Bölüm B) gerekir.*
 
 ---
 
@@ -47,39 +65,60 @@ Bu projedeki uygulamalar, bellek ölçümleri ve sistem betikleri aşağıdaki g
 
 ## Yapay Zeka Asistanı ile Kurulum
 
-Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu (`https://github.com/harbidenyazilim/webos-legacy-revival`) bilgisayarınıza indirin ve **[`AI-PROMPT.md`](AI-PROMPT.md)** içindeki hazır promptu **Claude Code, Cursor, Antigravity veya GitHub Copilot** gibi bir yapay zeka asistanına yapıştırın. Sadece TV'nizin yerel IP adresini yazmanız yeterli — asistan bağlantıyı test eder, riskli ayarları (ör. Developer Mode kalıntısı) kontrol eder, IPK'ları derleyip yükler ve sonuçları doğrular.
+Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu (`https://github.com/harbidenyazilim/webos-legacy-revival`) bilgisayarınıza indirin ve **[`AI-PROMPT.md`](AI-PROMPT.md)** içindeki **Rootsuz** veya **Rootlu** promptlardan TV'nize uygun olanı **Claude Code, Cursor, Antigravity veya GitHub Copilot** gibi bir yapay zeka asistanına yapıştırın. Sadece TV'nizin yerel IP adresini yazmanız yeterli — asistan bağlantıyı test eder, uygun yöntemi seçer, IPK'ları kurar ve sonuçları doğrular.
 
 <details>
 <summary>Hemen kopyala-yapıştır için AI Promptunu burada aç</summary>
 
 ```text
-Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.1.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
+Bu repodaki (https://github.com/harbidenyazilim/webos-legacy-revival) Uydu TV (v1.4.0) ve YouTube Lite (v2.1.0) uygulamalarını LG webOS televizyonuma kurmak istiyorum.
 TV IP Adresim: <TV_IP_ADRESI>
 
-Lütfen önce Telnet (port 23) üzerinden `com.palmdts.devmode` uygulamasının kaldırılıp kaldırılmadığını ve `/var/lib/webosbrew/init.d` dizinini kontrol et. Her şey güvenliyse sırasıyla `uydu-tv/deploy.py --host <TV_IP>`, `youtube-lite/deploy.py --host <TV_IP>` ve `system-scripts/install.py --host <TV_IP>` betiklerini çalıştırıp servis yetkilerini ve bellek durumunu doğrula.
+Önce TV'min rootlu (Homebrew Channel + Telnet port 23) olup olmadığını kontrol et veya bana sor:
+- ROOTSUZSA: Yalnızca Developer Mode / webOS Dev Manager (`ares-install`) üzerinden `.ipk` paketlerini kur (`youtube-lite/org.local.ytlite_2.1.0_all.ipk` ve `uydu-tv/org.local.uydutv_1.4.0_all.ipk`); `system-scripts/` yükleme ve Developer Mode uygulamasını kesinlikle SİLME.
+- ROOTLUYSA: Önce `com.palmdts.devmode` ve `Quick Start+` kontrolü yap, ardından `deploy.py` ile uygulamaları ve isteğim doğrultusunda `system-scripts/install.py` ile RAM/sistem iyileştirmelerini kur ve doğrula.
 ```
 
-Tam sürüm için: [`AI-PROMPT.md`](AI-PROMPT.md)
+Tam sürüm (Rootsuz ve Rootlu ayrı promptlar) için: [`AI-PROMPT.md`](AI-PROMPT.md)
 
 </details>
 
 ---
 
-## Kısa Kurulum Rehberi (3 Adım)
+## Kurulum Rehberi (Rootsuz ve Rootlu Ayrı)
 
-> **Ön Koşul:** Televizyonunuzda **Homebrew Channel (root + Telnet)** kurulmuş ve aktif olmalıdır. Bu repo root/exploit işlemi içermez; mevcut rootlu cihazlar içindir. Bilgisayarınızda **Python 3** yüklü olması yeterlidir (ek kütüphane veya webOS SDK gerektirmez).
+### Bölüm A — Rootsuz Kurulum (Root Gerekmez: Developer Mode + webOS Dev Manager)
 
-### 0. Kritik Kontrol (Mutlaka Yapın!)
-- TV'de Root işlemini tamamladıktan sonra **LG Developer Mode (`com.palmdts.devmode`) uygulamasını TV'den silmiş/kaldırmış** olun. Aksi halde 2. yeniden başlatmada root ve tüm yüklediğiniz uygulamalar silinebilir (detaylar aşağıda *Sorun #1*'de).
+Televizyonunuzu **rootlamadan** yalnızca **YouTube Lite** ve **Uydu TV** uygulamalarını kurmak için bu bölümü izleyin:
+
+1. **TV'de Developer Mode'u Açın:**
+   - TV'nizdeki **LG Content Store**'dan **Developer Mode** uygulamasını yükleyin (LG geliştirici hesabı ile ücretsiz giriş yapılır).
+   - Uygulamayı açıp **Dev Mode Status: ON** ve **Key Server: ON** yapın, TV yeniden başlayacaktır.
+   - *(Önemli: Rootsuz kullanımda Developer Mode uygulamasını TV'den **SİLMEYİN**; süre sayacı azaldığında ara sıra "Extend" butonuna basmanız yeterlidir.)*
+2. **Bilgisayardan Bağlanın:**
+   - Bilgisayarınıza [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) (veya LG CLI `ares-install`) kurun ve aynı Wi-Fi/ağ üzerinden TV'nizin IP adresine bağlanın.
+3. **Hazır `.ipk` Paketlerini Yükleyin:**
+   - Repodaki hazır paketleri TV'ye kurun (veya `python youtube-lite/build.py` / `python uydu-tv/build.py` ile kendiniz paketleyin):
+     - `youtube-lite/org.local.ytlite_2.1.0_all.ipk` → Doğrudan kurulur ve çalışır.
+     - `uydu-tv/org.local.uydutv_1.4.0_all.ipk` → Doğrudan kurulur; açılışta `not permitted to send to com.webos.service.tv.broadcast` hatası görürseniz webOS sürümünüz servis yetkisi istiyor demektir, bu durumda *Bölüm B*'deki rootlu servis yükseltme adımı gerekir.
+
+---
+
+### Bölüm B — Rootlu Kurulum (İsteğe Bağlı: RAM İyileştirmeleri, Debloat, Otomatik Başlatma ve Servis Yükseltme)
+
+> **Kimler için?** Televizyonunda **Homebrew Channel (root + Telnet)** kurulu olan ve uygulamalara ek olarak sistem **RAM iyileştirmeleri**, arka plan gereksiz servislerin uyutulması (`60-system-debloat`), süreç önceliklendirme (`40-uydutv-priority`), soğuk açılışta Uydu TV (`70-uydutv-autostart`) veya servis yetki yükseltme (`50-uydutv-elevate`) isteyen kullanıcılar içindir. Bu repo root/exploit işlemi içermez. Bilgisayarınızda **Python 3** yüklü olması yeterlidir (ek kütüphane veya webOS SDK gerektirmez).
+
+#### 0. Rootlu TV'ler İçin Kritik Kontrol (Mutlaka Yapın!)
+- TV'de Root işlemini tamamladıktan sonra **LG Developer Mode (`com.palmdts.devmode`) uygulamasını TV'den silmiş/kaldırmış** olun. Aksi halde 2. yeniden başlatmada root ve tüm yüklediğiniz uygulamalar silinebilir (detaylar aşağıda *Sorun #1*'de; rootsuz kullanımda ise silinmez, yalnızca Bölüm B için geçerlidir).
 - TV Ayarları > Genel > **Quick Start+ (Hızlı Başlat+)** özelliğini **Kapalı** konuma getirin.
 
-### 1. Repoyu İndirin
+#### 1. Repoyu İndirin
 ```bash
 git clone https://github.com/harbidenyazilim/webos-legacy-revival.git
 cd webos-legacy-revival
 ```
 
-### 2. Uygulamaları TV'ye Yükleyin
+#### 2. Uygulamaları TV'ye Yükleyin ve Servisleri Yükseltin
 TV'nizin IP adresini `TV Ayarları > Ağ` bölümünden öğrenip şu komutları çalıştırın (scriptler IPK'yı oluşturur, Telnet üzerinden yükler, Homebrew servis yetkilerini verir ve başlatır):
 
 ```bash
@@ -90,17 +129,15 @@ python uydu-tv/deploy.py --host 192.168.1.XXX
 python youtube-lite/deploy.py --host 192.168.1.XXX
 ```
 
-*(İsterseniz repoda hazır derlenmiş `uydu-tv/org.local.uydutv_1.4.0_all.ipk` ve `youtube-lite/org.local.ytlite_2.1.0_all.ipk` dosyalarını **webOS Dev Manager** ile de yükleyebilirsiniz; ancak `uydu-tv` için Homebrew üzerinden servis yükseltme gerekir, `deploy.py` bunu otomatik yapar.)*
-
-### 3. Sistem Hızlandırma ve Otomatik Başlatma Betiklerini Yükleyin
+#### 3. RAM / Sistem İyileştirme ve Otomatik Başlatma Betiklerini Yükleyin
 ```bash
-# Tüm optimizasyonları (öncelik, servis yükseltme, güvenli debloat, açılışta Uydu TV) kurar:
+# Tüm optimizasyonları (RAM debloat, önceliklendirme, servis yükseltme, açılışta Uydu TV) kurar:
 python system-scripts/install.py --host 192.168.1.XXX
 ```
 
 İsteğe bağlı bayraklar:
 - Açılışta televizyonun stok Live TV ile açılmasını istiyorsanız (otomatik Uydu TV açılmasın): `--no-autostart` ekleyin.
-- Arka plan debloat betiğini istemiyorsanız: `--no-debloat` ekleyin.
+- Arka plan RAM/debloat betiğini istemiyorsanız: `--no-debloat` ekleyin.
 
 ---
 
