@@ -1,4 +1,4 @@
-/* YouTube Lite v2.0.0 — Elevated Luna Service + Crash-Proof MSE/MP4 Proxy + YouTube TV OAuth (Node v0.10 ES5) */
+/* YouTube Lite v2.1.0 — Elevated Luna Service + VisionOS/iOSProducer DASH Proxy + YouTube TV OAuth (Node v0.10 ES5) */
 "use strict";
 
 var Service = require("webos-service");
@@ -6,6 +6,9 @@ var http = require("http");
 var https = require("https");
 var urlMod = require("url");
 var fs = require("fs");
+
+if (http.globalAgent) { http.globalAgent.maxSockets = 32; }
+if (https.globalAgent) { https.globalAgent.maxSockets = 32; }
 
 process.on("uncaughtException", function (err) {
   try {
@@ -35,7 +38,39 @@ var TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
 var VR_VERSION = "1.65.10";
 var VR_UA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 
-var streamCache = {}; /* videoId -> { fetchedAt, durationSec, formatsByItag, segmapCache } */
+var PLAYER_CLIENTS = [
+  {
+    name: "VISIONOS",
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+    client: {
+      clientName: "VISIONOS",
+      clientVersion: "1.02",
+      deviceMake: "Apple",
+      deviceModel: "RealityDevice17,1",
+      osName: "visionOS",
+      osVersion: "26.5.23O471",
+      hl: "tr",
+      gl: "TR"
+    }
+  },
+  {
+    name: "IOS_PRODUCER",
+    ua: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    client: {
+      clientName: "IOS_PRODUCER",
+      clientVersion: "0.147.945",
+      deviceMake: "Apple",
+      deviceModel: "iPhone16,2",
+      osName: "iPhone",
+      osVersion: "18.3.2.22D82",
+      hl: "tr",
+      gl: "TR"
+    }
+  }
+];
+
+var streamCache = {}; /* videoId -> { fetchedAt, refreshAt, durationSec, ua, formatsByItag, mpdCache } */
+var refreshWaiters = {}; /* videoId -> [cb, ...] */
 var keepAliveTokens = {};
 var cachedVisitorData = "";
 var visitorFetchedAt = 0;
@@ -174,34 +209,66 @@ function httpsJson(method, fullUrl, bodyObj, headers, timeoutMs, cb) {
   req.end();
 }
 
+function buildVisitorClient(prof) {
+  var c = {};
+  var k;
+  for (k in prof.client) {
+    if (prof.client.hasOwnProperty(k)) { c[k] = prof.client[k]; }
+  }
+  c.userAgent = prof.ua;
+  return c;
+}
+
 function getVisitorData(forceRefresh, cb) {
   if (!forceRefresh && cachedVisitorData && (Date.now() - visitorFetchedAt) < 1800000) {
     cb(cachedVisitorData);
     return;
   }
+  var prof = PLAYER_CLIENTS[0];
   var body = {
     context: {
-      client: {
-        clientName: "ANDROID_VR",
-        clientVersion: VR_VERSION,
-        hl: "tr",
-        gl: "TR"
-      }
+      client: buildVisitorClient(prof)
     }
   };
   httpsJson(
     "POST",
     "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false",
     body,
-    { "User-Agent": VR_UA },
+    { "User-Agent": prof.ua },
     6000,
     function (err, data) {
       var vd = data && data.responseContext && data.responseContext.visitorData;
       if (!err && vd) {
         cachedVisitorData = vd;
         visitorFetchedAt = Date.now();
+        cb(cachedVisitorData);
+        return;
       }
-      cb(cachedVisitorData || "");
+      var vrBody = {
+        context: {
+          client: {
+            clientName: "ANDROID_VR",
+            clientVersion: VR_VERSION,
+            hl: "tr",
+            gl: "TR"
+          }
+        }
+      };
+      httpsJson(
+        "POST",
+        "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false",
+        vrBody,
+        { "User-Agent": VR_UA },
+        6000,
+        function (err2, data2) {
+          var vd2 = data2 && data2.responseContext && data2.responseContext.visitorData;
+          if (!err2 && vd2) {
+            cachedVisitorData = vd2;
+            visitorFetchedAt = Date.now();
+          }
+          cb(cachedVisitorData || "");
+        }
+      );
     }
   );
 }
@@ -295,7 +362,7 @@ function textOf(obj) {
 }
 
 function parseVideos(root, maxItems) {
-  var limit = maxItems || 32;
+  var limit = maxItems || 24;
   var results = [];
   var seen = {};
 
@@ -455,11 +522,13 @@ function parseVideos(root, maxItems) {
   return results;
 }
 
-function fetchBufferRange(remoteUrl, rangeStr, redirects, cb) {
+function fetchBufferRange(remoteUrl, rangeStr, ua, redirects, attempt, cb) {
   if (redirects > 3) {
     cb(new Error("Too many redirects"), null);
     return;
   }
+  var useUa = ua || PLAYER_CLIENTS[0].ua;
+  var retryCount = attempt || 0;
   var u = urlMod.parse(remoteUrl);
   var mod = (u.protocol === "http:") ? http : https;
   var opts = {
@@ -468,17 +537,26 @@ function fetchBufferRange(remoteUrl, rangeStr, redirects, cb) {
     path: u.path,
     method: "GET",
     headers: {
-      "User-Agent": VR_UA,
+      "User-Agent": useUa,
       "Range": "bytes=" + rangeStr
     },
     rejectUnauthorized: false
   };
   var done = false;
+  var retryOrFail = function (err) {
+    if (retryCount < 1) {
+      setTimeout(function () {
+        fetchBufferRange(remoteUrl, rangeStr, useUa, redirects, retryCount + 1, cb);
+      }, 300);
+      return;
+    }
+    cb(err, null);
+  };
   var req = mod.request(opts, function (res) {
     if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
       res.resume();
       done = true;
-      fetchBufferRange(res.headers.location, rangeStr, redirects + 1, cb);
+      fetchBufferRange(res.headers.location, rangeStr, useUa, redirects + 1, retryCount, cb);
       return;
     }
     var chunks = [];
@@ -486,11 +564,15 @@ function fetchBufferRange(remoteUrl, rangeStr, redirects, cb) {
     res.on("error", function (err) {
       if (done) { return; }
       done = true;
-      cb(err, null);
+      retryOrFail(err);
     });
     res.on("end", function () {
       if (done) { return; }
       done = true;
+      if (res.statusCode >= 500) {
+        retryOrFail(new Error("HTTP " + res.statusCode));
+        return;
+      }
       if (res.statusCode >= 400) {
         cb(new Error("HTTP " + res.statusCode), null);
         return;
@@ -502,12 +584,12 @@ function fetchBufferRange(remoteUrl, rangeStr, redirects, cb) {
     if (done) { return; }
     done = true;
     try { req.abort(); } catch (e) {}
-    cb(new Error("range timeout"), null);
+    retryOrFail(new Error("range timeout"));
   });
   req.on("error", function (err) {
     if (done) { return; }
     done = true;
-    cb(err, null);
+    retryOrFail(err);
   });
   req.end();
 }
@@ -607,7 +689,193 @@ function buildDashMpd(videoId, vFmt, aFmt, durationSec, vSidx, aSidx) {
     + '</MPD>\n';
 }
 
-function pipeUpstream(remoteUrl, forcedRange, clientReq, clientRes, redirects) {
+function evictOldStreamCache() {
+  var keys = Object.keys(streamCache);
+  while (keys.length >= 3) {
+    var oldestKey = keys[0];
+    var i;
+    for (i = 1; i < keys.length; i++) {
+      if ((streamCache[keys[i]].fetchedAt || 0) < (streamCache[oldestKey].fetchedAt || 0)) {
+        oldestKey = keys[i];
+      }
+    }
+    delete streamCache[oldestKey];
+    keys = Object.keys(streamCache);
+  }
+}
+
+function buildPlayerQualities(videoId, byItag) {
+  var qualities = [];
+  var hasAudio140 = !!(byItag["140"] && byItag["140"].initRange && byItag["140"].indexRange);
+  var dashCandidates = [
+    { itags: ["137", "299"], label: "1080p HD" },
+    { itags: ["136", "298"], label: "720p HD" },
+    { itags: ["135"], label: "480p" },
+    { itags: ["134"], label: "360p" }
+  ];
+  var i, ci, chosenItag, vf;
+  for (i = 0; i < dashCandidates.length; i++) {
+    chosenItag = null;
+    for (ci = 0; ci < dashCandidates[i].itags.length; ci++) {
+      vf = byItag[dashCandidates[i].itags[ci]];
+      if (vf && vf.initRange && vf.indexRange) {
+        chosenItag = dashCandidates[i].itags[ci];
+        break;
+      }
+    }
+    if (hasAudio140 && chosenItag) {
+      qualities.push({
+        label: dashCandidates[i].label,
+        mode: "dash",
+        itag: chosenItag,
+        url: "http://127.0.0.1:" + PROXY_PORT + "/dash/" + videoId + "/" + chosenItag + ".mpd"
+      });
+    }
+  }
+  if (byItag["22"]) {
+    qualities.push({
+      label: "720p MP4",
+      mode: "mp4",
+      itag: "22",
+      url: "http://127.0.0.1:" + PROXY_PORT + "/stream/" + videoId + "/22"
+    });
+  }
+  if (byItag["18"]) {
+    qualities.push({
+      label: "360p MP4",
+      mode: "mp4",
+      itag: "18",
+      url: "http://127.0.0.1:" + PROXY_PORT + "/stream/" + videoId + "/18"
+    });
+  }
+  return qualities;
+}
+
+function resolvePlayerStreams(videoId, forceFreshVisitor, cb) {
+  var tryClient = function (clientIdx, forceVd, didVdRetry) {
+    if (clientIdx >= PLAYER_CLIENTS.length) {
+      cb(new Error("Video çözümlenemedi"), null);
+      return;
+    }
+    var prof = PLAYER_CLIENTS[clientIdx];
+    getVisitorData(forceVd, function (visitorData) {
+      var clientObj = buildVisitorClient(prof);
+      var hdrs = { "User-Agent": prof.ua };
+      if (visitorData) {
+        clientObj.visitorData = visitorData;
+        hdrs["X-Goog-Visitor-Id"] = visitorData;
+      }
+      var body = {
+        context: { client: clientObj },
+        videoId: videoId,
+        contentCheckOk: true,
+        racyCheckOk: true
+      };
+      httpsJson("POST", "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, hdrs, 9000, function (err, data) {
+        if (err || !data) {
+          if (clientIdx + 1 < PLAYER_CLIENTS.length) {
+            tryClient(clientIdx + 1, false, false);
+            return;
+          }
+          cb(err || new Error("Player yanıtı yok"), null);
+          return;
+        }
+        var ps = data.playabilityStatus || {};
+        if (ps.status !== "OK") {
+          if (!didVdRetry && ps.status === "LOGIN_REQUIRED") {
+            tryClient(clientIdx, true, true);
+            return;
+          }
+          if (clientIdx + 1 < PLAYER_CLIENTS.length) {
+            tryClient(clientIdx + 1, false, false);
+            return;
+          }
+          cb(new Error(ps.reason || ("Oynatılamıyor: " + (ps.status || "bilinmiyor"))), null);
+          return;
+        }
+
+        var vd = data.videoDetails || {};
+        var sd = data.streamingData || {};
+        var all = (sd.formats || []).concat(sd.adaptiveFormats || []);
+        var byItag = {};
+        var i, f, key;
+        for (i = 0; i < all.length; i++) {
+          f = all[i];
+          if (f && f.itag && f.url) {
+            key = String(f.itag);
+            if (!byItag[key] || (f.audioTrack && f.audioTrack.audioIsDefault)) {
+              byItag[key] = f;
+            }
+          }
+        }
+        var qualities = buildPlayerQualities(videoId, byItag);
+        if (qualities.length === 0) {
+          if (clientIdx + 1 < PLAYER_CLIENTS.length) {
+            tryClient(clientIdx + 1, false, false);
+            return;
+          }
+          cb(new Error("Uyumlu H.264/MP4 akışı bulunamadı"), null);
+          return;
+        }
+
+        var durSec = parseInt(vd.lengthSeconds || "0", 10) || 0;
+        var now = Date.now();
+        evictOldStreamCache();
+        streamCache[videoId] = {
+          fetchedAt: now,
+          refreshAt: now,
+          durationSec: durSec,
+          ua: prof.ua,
+          formatsByItag: byItag,
+          mpdCache: {}
+        };
+
+        cb(null, {
+          returnValue: true,
+          videoId: videoId,
+          title: vd.title || "",
+          author: vd.author || "",
+          durationSec: durSec,
+          views: vd.viewCount || "",
+          thumb: "http://127.0.0.1:" + PROXY_PORT + "/thumb/" + videoId + ".jpg",
+          qualities: qualities
+        });
+      });
+    });
+  };
+
+  tryClient(0, !!forceFreshVisitor, !!forceFreshVisitor);
+}
+
+function refreshStreamEntryCoalesced(videoId, cb) {
+  var entry = streamCache[videoId];
+  if (entry && (Date.now() - (entry.refreshAt || 0)) < 15000) {
+    cb(null, entry);
+    return;
+  }
+  if (refreshWaiters[videoId]) {
+    refreshWaiters[videoId].push(cb);
+    return;
+  }
+  refreshWaiters[videoId] = [cb];
+  resolvePlayerStreams(videoId, true, function (err) {
+    var waiters = refreshWaiters[videoId] || [];
+    delete refreshWaiters[videoId];
+    var fresh = !err ? streamCache[videoId] : null;
+    var i;
+    for (i = 0; i < waiters.length; i++) {
+      waiters[i](err, fresh);
+    }
+  });
+}
+
+function pipeUpstream(remoteUrl, optsObj, clientReq, clientRes) {
+  var cfg = optsObj || {};
+  var redirects = cfg.redirects || 0;
+  var attempt = cfg.attempt || 0;
+  var did403Refresh = !!cfg.did403Refresh;
+  var useUa = cfg.ua || PLAYER_CLIENTS[0].ua;
+
   if (redirects > 3) {
     try {
       if (!clientRes.headersSent) { clientRes.writeHead(502); }
@@ -615,16 +883,17 @@ function pipeUpstream(remoteUrl, forcedRange, clientReq, clientRes, redirects) {
     } catch (e) {}
     return;
   }
+
   var u = urlMod.parse(remoteUrl);
   var mod = (u.protocol === "http:") ? http : https;
-  var headers = { "User-Agent": VR_UA };
-  if (forcedRange) {
-    headers["Range"] = "bytes=" + forcedRange;
+  var headers = { "User-Agent": useUa };
+  if (cfg.forcedRange) {
+    headers["Range"] = "bytes=" + cfg.forcedRange;
   } else if (clientReq.headers && clientReq.headers.range) {
     headers["Range"] = clientReq.headers.range;
   }
 
-  var opts = {
+  var reqOpts = {
     hostname: u.hostname,
     port: u.port || (u.protocol === "http:" ? 80 : 443),
     path: u.path,
@@ -634,20 +903,84 @@ function pipeUpstream(remoteUrl, forcedRange, clientReq, clientRes, redirects) {
   };
 
   var aborted = false;
-  var upReq = mod.request(opts, function (upRes) {
+  var retrySameOrFail = function (statusCode) {
+    if (aborted || clientRes.headersSent || clientRes.finished) { return; }
+    if (attempt < 2) {
+      setTimeout(function () {
+        if (!clientRes.headersSent && !clientRes.finished) {
+          pipeUpstream(remoteUrl, {
+            ua: useUa,
+            forcedRange: cfg.forcedRange,
+            videoId: cfg.videoId,
+            itag: cfg.itag,
+            cacheControl: cfg.cacheControl,
+            redirects: redirects,
+            attempt: attempt + 1,
+            did403Refresh: did403Refresh
+          }, clientReq, clientRes);
+        }
+      }, 350 * (attempt + 1));
+      return;
+    }
+    try {
+      clientRes.writeHead(statusCode || 502, { "Access-Control-Allow-Origin": "*" });
+      clientRes.end();
+    } catch (e) {}
+  };
+
+  var upReq = mod.request(reqOpts, function (upRes) {
     if (aborted) {
       try { upRes.resume(); } catch (e) {}
       return;
     }
     if (upRes.statusCode >= 300 && upRes.statusCode < 400 && upRes.headers.location) {
       try { upRes.resume(); } catch (e) {}
-      pipeUpstream(upRes.headers.location, forcedRange, clientReq, clientRes, redirects + 1);
+      pipeUpstream(upRes.headers.location, {
+        ua: useUa,
+        forcedRange: cfg.forcedRange,
+        videoId: cfg.videoId,
+        itag: cfg.itag,
+        cacheControl: cfg.cacheControl,
+        redirects: redirects + 1,
+        attempt: attempt,
+        did403Refresh: did403Refresh
+      }, clientReq, clientRes);
+      return;
+    }
+
+    if (upRes.statusCode === 403 && cfg.videoId && cfg.itag && !did403Refresh && !clientRes.headersSent) {
+      try { upRes.resume(); } catch (e) {}
+      refreshStreamEntryCoalesced(cfg.videoId, function (rErr, freshEntry) {
+        var freshFmt = freshEntry && freshEntry.formatsByItag && freshEntry.formatsByItag[cfg.itag];
+        if (!rErr && freshFmt && freshFmt.url) {
+          pipeUpstream(freshFmt.url, {
+            ua: freshEntry.ua || useUa,
+            forcedRange: cfg.forcedRange,
+            videoId: cfg.videoId,
+            itag: cfg.itag,
+            redirects: 0,
+            attempt: 0,
+            did403Refresh: true
+          }, clientReq, clientRes);
+          return;
+        }
+        try {
+          if (!clientRes.headersSent) { clientRes.writeHead(403, { "Access-Control-Allow-Origin": "*" }); }
+          clientRes.end();
+        } catch (e2) {}
+      });
+      return;
+    }
+
+    if (upRes.statusCode >= 500 && !clientRes.headersSent && attempt < 2) {
+      try { upRes.resume(); } catch (e) {}
+      retrySameOrFail(upRes.statusCode);
       return;
     }
 
     var outHeaders = {};
     var copy = ["content-type", "content-length", "cache-control"];
-    if (!forcedRange) {
+    if (!cfg.forcedRange) {
       copy.push("content-range");
       copy.push("accept-ranges");
     }
@@ -656,13 +989,15 @@ function pipeUpstream(remoteUrl, forcedRange, clientReq, clientRes, redirects) {
       h = copy[i];
       if (upRes.headers[h]) { outHeaders[h] = upRes.headers[h]; }
     }
-    if (!forcedRange && !outHeaders["accept-ranges"]) {
+    if (cfg.cacheControl) {
+      outHeaders["cache-control"] = cfg.cacheControl;
+    }
+    if (!cfg.forcedRange && !outHeaders["accept-ranges"]) {
       outHeaders["accept-ranges"] = "bytes";
     }
     outHeaders["Access-Control-Allow-Origin"] = "*";
 
-    /* For /chunk/... return 200 OK so Qt5WebKit XHR handles it cleanly */
-    var outStatus = forcedRange ? (upRes.statusCode === 206 ? 200 : upRes.statusCode) : upRes.statusCode;
+    var outStatus = cfg.forcedRange ? (upRes.statusCode === 206 ? 200 : upRes.statusCode) : upRes.statusCode;
 
     upRes.on("error", function () {
       try { clientRes.end(); } catch (e) {}
@@ -676,18 +1011,16 @@ function pipeUpstream(remoteUrl, forcedRange, clientReq, clientRes, redirects) {
     }
   });
 
-  upReq.setTimeout(25000, function () {
+  upReq.setTimeout(20000, function () {
     aborted = true;
     try { upReq.abort(); } catch (e) {}
-    try { clientRes.end(); } catch (e) {}
+    retrySameOrFail(504);
   });
 
   upReq.on("error", function () {
     if (aborted) { return; }
-    try {
-      if (!clientRes.headersSent) { clientRes.writeHead(502, { "Access-Control-Allow-Origin": "*" }); }
-      clientRes.end();
-    } catch (e) {}
+    aborted = true;
+    retrySameOrFail(502);
   });
 
   clientRes.on("error", function () {
@@ -744,11 +1077,14 @@ function ensureProxyServer(cb) {
     var parsed = urlMod.parse(req.url, true);
     var p = parsed.pathname || "";
 
-    /* 0. App debug log sink: /log?m=... */
+    /* 0. App debug log sink: /log?m=... (capped at 48 KB to protect /tmp tmpfs) */
     if (p === "/log") {
       var msg = (parsed.query && parsed.query.m) || "";
       if (msg) {
         try {
+          if (fs.existsSync("/tmp/ytlite_app.log") && fs.statSync("/tmp/ytlite_app.log").size > 49152) {
+            fs.writeFileSync("/tmp/ytlite_app.log", "");
+          }
           fs.appendFileSync("/tmp/ytlite_app.log", new Date().toISOString() + " " + msg.slice(0, 400) + "\n");
         } catch (e) {}
       }
@@ -760,11 +1096,14 @@ function ensureProxyServer(cb) {
     /* 1. Thumbnail proxy: /thumb/<videoId>.jpg */
     var mThumb = p.match(/^\/thumb\/([A-Za-z0-9_-]{11})\.jpg$/);
     if (mThumb) {
-      pipeUpstream("https://i.ytimg.com/vi/" + mThumb[1] + "/mqdefault.jpg", null, req, res, 0);
+      pipeUpstream("https://i.ytimg.com/vi/" + mThumb[1] + "/mqdefault.jpg", {
+        ua: PLAYER_CLIENTS[0].ua,
+        cacheControl: "public, max-age=3600"
+      }, req, res);
       return;
     }
 
-    /* 2a. Native webOS MPEG-DASH SegmentList manifest: /dash/<videoId>/<itag>.mpd */
+    /* 2. Native webOS MPEG-DASH SegmentList manifest: /dash/<videoId>/<itag>.mpd */
     var mDash = p.match(/^\/dash\/([A-Za-z0-9_-]{11})\/(\d+)\.mpd$/);
     if (mDash) {
       var dvid = mDash[1];
@@ -790,6 +1129,7 @@ function ensureProxyServer(cb) {
       }
       var dvIdx = dvFmt.indexRange.start + "-" + dvFmt.indexRange.end;
       var daIdx = daFmt.indexRange.start + "-" + daFmt.indexRange.end;
+      var entryUa = dEntry.ua || PLAYER_CLIENTS[0].ua;
       var dvSidx = null;
       var daSidx = null;
       var dPending = 2;
@@ -810,101 +1150,48 @@ function ensureProxyServer(cb) {
         });
         res.end(mpd);
       };
-      fetchBufferRange(dvFmt.url, dvIdx, 0, function (err, buf) {
+      fetchBufferRange(dvFmt.url, dvIdx, entryUa, 0, 0, function (err, buf) {
         if (!err && buf) { dvSidx = parseSidxBox(buf, dvFmt.indexRange.end); }
         finishDash();
       });
-      fetchBufferRange(daFmt.url, daIdx, 0, function (err, buf) {
+      fetchBufferRange(daFmt.url, daIdx, entryUa, 0, 0, function (err, buf) {
         if (!err && buf) { daSidx = parseSidxBox(buf, daFmt.indexRange.end); }
         finishDash();
       });
       return;
     }
 
-    /* 2b. MSE segment map JSON: /segmap/<videoId>/<vItag> */
-    var mSeg = p.match(/^\/segmap\/([A-Za-z0-9_-]{11})\/(\d+)$/);
-    if (mSeg) {
-      var vid = mSeg[1];
-      var vItag = mSeg[2];
-      var entry = streamCache[vid];
-      var vFmt = entry && entry.formatsByItag[vItag];
-      var aFmt = entry && entry.formatsByItag["140"];
-      if (!entry || !vFmt || !aFmt || !vFmt.initRange || !vFmt.indexRange || !aFmt.initRange || !aFmt.indexRange) {
-        sendJson(res, 404, { ok: false, error: "Akış haritası yok" });
-        return;
-      }
-      entry.segmapCache = entry.segmapCache || {};
-      if (entry.segmapCache[vItag]) {
-        sendJson(res, 200, entry.segmapCache[vItag]);
-        return;
-      }
-      var vIdxRange = vFmt.indexRange.start + "-" + vFmt.indexRange.end;
-      var aIdxRange = aFmt.indexRange.start + "-" + aFmt.indexRange.end;
-      var vSidx = null;
-      var aSidx = null;
-      var pending = 2;
-      var finishSegmap = function () {
-        pending--;
-        if (pending > 0) { return; }
-        if (!vSidx || !aSidx) {
-          sendJson(res, 502, { ok: false, error: "Segment indeksi okunamadı" });
-          return;
-        }
-        var out = {
-          ok: true,
-          durationSec: entry.durationSec || Math.round(vSidx.totalSec),
-          video: {
-            itag: vItag,
-            mime: vFmt.mimeType || 'video/mp4; codecs="avc1.4d401f"',
-            initRange: vFmt.initRange.start + "-" + vFmt.initRange.end,
-            segs: vSidx.segs
-          },
-          audio: {
-            itag: "140",
-            mime: aFmt.mimeType || 'audio/mp4; codecs="mp4a.40.2"',
-            initRange: aFmt.initRange.start + "-" + aFmt.initRange.end,
-            segs: aSidx.segs
-          }
-        };
-        entry.segmapCache[vItag] = out;
-        sendJson(res, 200, out);
-      };
-      fetchBufferRange(vFmt.url, vIdxRange, 0, function (err, buf) {
-        if (!err && buf) { vSidx = parseSidxBox(buf, vFmt.indexRange.end); }
-        finishSegmap();
-      });
-      fetchBufferRange(aFmt.url, aIdxRange, 0, function (err, buf) {
-        if (!err && buf) { aSidx = parseSidxBox(buf, aFmt.indexRange.end); }
-        finishSegmap();
-      });
-      return;
-    }
-
-    /* 3. Simple CORS-free chunk proxy for MSE: /chunk/<videoId>/<itag>/<start>-<end> */
-    var mChunk = p.match(/^\/chunk\/([A-Za-z0-9_-]{11})\/(\d+)\/(\d+-\d+)$/);
-    if (mChunk) {
-      var cEntry = streamCache[mChunk[1]];
-      var cFmt = cEntry && cEntry.formatsByItag[mChunk[2]];
-      if (!cFmt || !cFmt.url) {
-        res.writeHead(404, { "Access-Control-Allow-Origin": "*" });
-        res.end("Expired");
-        return;
-      }
-      pipeUpstream(cFmt.url, mChunk[3], req, res, 0);
-      return;
-    }
-
-    /* 4. Direct media byte-range stream proxy (MP4 fallback): /stream/<videoId>/<itag> */
+    /* 3. Direct media byte-range stream proxy (DASH segments & MP4 fallback): /stream/<videoId>/<itag> */
     var mStream = p.match(/^\/stream\/([A-Za-z0-9_-]{11})\/(\d+)$/);
     if (mStream) {
-      var stEntry = streamCache[mStream[1]];
-      var fmt = stEntry && stEntry.formatsByItag[mStream[2]];
+      var stVid = mStream[1];
+      var stItag = mStream[2];
+      var stEntry = streamCache[stVid];
+      var fmt = stEntry && stEntry.formatsByItag[stItag];
       if (!fmt || !fmt.url) {
-        res.writeHead(404, { "Access-Control-Allow-Origin": "*" });
-        res.end("Stream expired");
+        refreshStreamEntryCoalesced(stVid, function (rErr, freshEntry) {
+          var f2 = freshEntry && freshEntry.formatsByItag && freshEntry.formatsByItag[stItag];
+          if (!rErr && f2 && f2.url) {
+            pipeUpstream(f2.url, {
+              ua: freshEntry.ua || PLAYER_CLIENTS[0].ua,
+              videoId: stVid,
+              itag: stItag,
+              did403Refresh: true
+            }, req, res);
+            return;
+          }
+          try {
+            if (!res.headersSent) { res.writeHead(404, { "Access-Control-Allow-Origin": "*" }); }
+            res.end("Stream expired");
+          } catch (e) {}
+        });
         return;
       }
-      pipeUpstream(fmt.url, null, req, res, 0);
+      pipeUpstream(fmt.url, {
+        ua: (stEntry && stEntry.ua) || PLAYER_CLIENTS[0].ua,
+        videoId: stVid,
+        itag: stItag
+      }, req, res);
       return;
     }
 
@@ -1137,7 +1424,7 @@ service.register("browse", function (message) {
             message.respond({ returnValue: false, errorText: (bErr && bErr.message) || "Akış alınamadı" });
             return;
           }
-          var items = parseVideos(data, 32);
+          var items = parseVideos(data, 24);
           message.respond({ returnValue: true, feed: feed, count: items.length, items: items });
         });
       });
@@ -1172,7 +1459,7 @@ service.register("search", function (message) {
         message.respond({ returnValue: false, errorText: (err && err.message) || "Arama başarısız" });
         return;
       }
-      var items = parseVideos(data, 28);
+      var items = parseVideos(data, 24);
       message.respond({ returnValue: true, query: query, count: items.length, items: items });
     });
   });
@@ -1213,7 +1500,9 @@ service.register("related", function (message) {
 });
 
 service.register("resolve", function (message) {
-  var videoId = message.payload && message.payload.videoId;
+  var payload = message.payload || {};
+  var videoId = payload.videoId;
+  var forceRefresh = !!payload.forceRefresh;
   if (!videoId || videoId.length !== 11) {
     message.respond({ returnValue: false, errorText: "Geçersiz video ID" });
     return;
@@ -1236,150 +1525,21 @@ service.register("resolve", function (message) {
       message.respond(playerRes);
     };
 
-    fetchSponsorBlock(videoId, function (segs) {
-      sbSegs = segs || [];
+    if (forceRefresh) {
       sbDone = true;
+    } else {
+      fetchSponsorBlock(videoId, function (segs) {
+        sbSegs = segs || [];
+        sbDone = true;
+        maybeRespond();
+      });
+    }
+
+    resolvePlayerStreams(videoId, forceRefresh, function (err, res) {
+      playerDone = true;
+      playerErr = err;
+      playerRes = res;
       maybeRespond();
     });
-
-    var requestPlayer = function (forceFreshVisitor, retried) {
-      getVisitorData(forceFreshVisitor, function (visitorData) {
-        var body = {
-          context: {
-            client: {
-              clientName: "ANDROID_VR",
-              clientVersion: VR_VERSION,
-              deviceMake: "Oculus",
-              deviceModel: "Quest 3",
-              osName: "Android",
-              osVersion: "12L",
-              androidSdkVersion: 32,
-              hl: "tr",
-              gl: "TR"
-            }
-          },
-          videoId: videoId,
-          contentCheckOk: true,
-          racyCheckOk: true
-        };
-        var vrHeaders = { "User-Agent": VR_UA };
-        if (visitorData) {
-          body.context.client.visitorData = visitorData;
-          vrHeaders["X-Goog-Visitor-Id"] = visitorData;
-        }
-
-        httpsJson("POST", "https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body, vrHeaders, 9000, function (err, data) {
-          if (err || !data) {
-            playerDone = true;
-            playerErr = err || new Error("Player yanıtı yok");
-            maybeRespond();
-            return;
-          }
-          var ps = data.playabilityStatus || {};
-          if (ps.status !== "OK") {
-            if (!retried && ps.status === "LOGIN_REQUIRED") {
-              requestPlayer(true, true);
-              return;
-            }
-            playerDone = true;
-            playerErr = new Error(ps.reason || ("Oynatılamıyor: " + (ps.status || "bilinmiyor")));
-            maybeRespond();
-            return;
-          }
-
-          var vd = data.videoDetails || {};
-          var sd = data.streamingData || {};
-          var all = (sd.formats || []).concat(sd.adaptiveFormats || []);
-          var byItag = {};
-          var i, f, key;
-          for (i = 0; i < all.length; i++) {
-            f = all[i];
-            if (f && f.itag && f.url) {
-              key = String(f.itag);
-              if (!byItag[key] || (f.audioTrack && f.audioTrack.audioIsDefault)) {
-                byItag[key] = f;
-              }
-            }
-          }
-
-          var durSec = parseInt(vd.lengthSeconds || "0", 10) || 0;
-          var cacheKeys = Object.keys(streamCache);
-          if (cacheKeys.length > 8) {
-            delete streamCache[cacheKeys[0]];
-          }
-          streamCache[videoId] = {
-            fetchedAt: Date.now(),
-            durationSec: durSec,
-            formatsByItag: byItag,
-            segmapCache: {}
-          };
-
-          var qualities = [];
-          var hasAudio140 = !!(byItag["140"] && byItag["140"].initRange && byItag["140"].indexRange);
-          var mseCandidates = [
-            { itags: ["137", "299"], label: "1080p HD" },
-            { itags: ["136", "298"], label: "720p HD" },
-            { itags: ["135"], label: "480p" }
-          ];
-          var ci, chosenItag, vf;
-          for (i = 0; i < mseCandidates.length; i++) {
-            chosenItag = null;
-            for (ci = 0; ci < mseCandidates[i].itags.length; ci++) {
-              vf = byItag[mseCandidates[i].itags[ci]];
-              if (vf && vf.initRange && vf.indexRange) {
-                chosenItag = mseCandidates[i].itags[ci];
-                break;
-              }
-            }
-            if (hasAudio140 && chosenItag) {
-              qualities.push({
-                label: mseCandidates[i].label,
-                mode: "dash",
-                itag: chosenItag,
-                url: "http://127.0.0.1:" + PROXY_PORT + "/dash/" + videoId + "/" + chosenItag + ".mpd"
-              });
-            }
-          }
-
-          if (byItag["22"]) {
-            qualities.push({
-              label: "720p MP4",
-              mode: "mp4",
-              itag: "22",
-              url: "http://127.0.0.1:" + PROXY_PORT + "/stream/" + videoId + "/22"
-            });
-          }
-          if (byItag["18"]) {
-            qualities.push({
-              label: "360p MP4",
-              mode: "mp4",
-              itag: "18",
-              url: "http://127.0.0.1:" + PROXY_PORT + "/stream/" + videoId + "/18"
-            });
-          }
-
-          playerDone = true;
-          if (qualities.length === 0) {
-            playerErr = new Error("Uyumlu H.264/MP4 akışı bulunamadı");
-            maybeRespond();
-            return;
-          }
-
-          playerRes = {
-            returnValue: true,
-            videoId: videoId,
-            title: vd.title || "",
-            author: vd.author || "",
-            durationSec: durSec,
-            views: vd.viewCount || "",
-            thumb: "http://127.0.0.1:" + PROXY_PORT + "/thumb/" + videoId + ".jpg",
-            qualities: qualities
-          };
-          maybeRespond();
-        });
-      });
-    };
-
-    requestPlayer(false, false);
   });
 });

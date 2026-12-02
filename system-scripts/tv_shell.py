@@ -85,7 +85,7 @@ class TVShell:
         if normalize_lf:
             data = data.replace(b"\r\n", b"\n")
         b64 = base64.b64encode(data).decode("ascii")
-        chunk_size = 16000
+        chunk_size = 900
         tmp_b64 = remote_path + ".b64"
         self.run(f"rm -f '{tmp_b64}' '{remote_path}'")
         for idx in range(0, len(b64), chunk_size):

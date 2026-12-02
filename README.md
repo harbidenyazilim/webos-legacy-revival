@@ -6,8 +6,23 @@ Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri
 
 Bu pakette neler var?
 - **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0`)**: Stok Live TV yerine ultra hızlı kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş zapping.
-- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.0.0`)**: Sadece ~31 MB servis RAM tüketimi, reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p MPEG-DASH oynatma (+ otomatik MP4 fallback) ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
-- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV'ye yüksek CPU/OOM önceliği veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.1.0`)**: Sadece ~31 MB servis RAM tüketimi, reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p/480p/360p MPEG-DASH oynatma, otomatik 403/bağlantı yenilemeli (`VISIONOS` + `IOS_PRODUCER`) uzun süreli akış kararlılığı ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
+- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV ve YouTube Lite süreçlerine yüksek CPU/OOM önceliği veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+
+---
+
+## Ekran Görüntüleri
+
+<table>
+  <tr>
+    <td width="50%"><strong>Uydu TV — Kategori Renkli OSD &amp; EPG</strong><br><img src="screenshots/uydu-tv-osd.png" alt="Uydu TV OSD" width="100%"></td>
+    <td width="50%"><strong>Uydu TV — Kategorili Kanal Listesi &amp; Arama</strong><br><img src="screenshots/uydu-tv-list.png" alt="Uydu TV Kanal Listesi" width="100%"></td>
+  </tr>
+  <tr>
+    <td width="50%"><strong>YouTube Lite — Hafif 720p Ana Akış</strong><br><img src="screenshots/youtube-lite-home.png" alt="YouTube Lite Ana Ekran" width="100%"></td>
+    <td width="50%"><strong>YouTube Lite — Donanım HD + SponsorBlock</strong><br><img src="screenshots/youtube-lite-player.png" alt="YouTube Lite Oynatıcı" width="100%"></td>
+  </tr>
+</table>
 
 ---
 
@@ -19,7 +34,7 @@ Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu bilgisayarınıza in
 <summary>Hemen kopyala-yapıştır için AI Promptunu burada aç</summary>
 
 ```text
-Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.0.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
+Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.1.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
 TV IP Adresim: <TV_IP_ADRESI>
 
 Lütfen önce Telnet (port 23) üzerinden `com.palmdts.devmode` uygulamasının kaldırılıp kaldırılmadığını ve `/var/lib/webosbrew/init.d` dizinini kontrol et. Her şey güvenliyse sırasıyla `uydu-tv/deploy.py --host <TV_IP>`, `youtube-lite/deploy.py --host <TV_IP>` ve `system-scripts/install.py --host <TV_IP>` betiklerini çalıştırıp servis yetkilerini ve bellek durumunu doğrula.
@@ -41,7 +56,7 @@ Tam sürüm için: [`AI-PROMPT.md`](AI-PROMPT.md)
 
 ### 1. Repoyu İndirin
 ```bash
-git clone https://github.com/<KULLANICI_ADINIZ>/webos-legacy-revival.git
+git clone https://github.com/harbidenyazilim/webos-legacy-revival.git
 cd webos-legacy-revival
 ```
 
@@ -52,11 +67,11 @@ TV'nizin IP adresini `TV Ayarları > Ağ` bölümünden öğrenip şu komutları
 # 1) Uydu TV v1.4.0
 python uydu-tv/deploy.py --host 192.168.1.XXX
 
-# 2) YouTube Lite v2.0.0
+# 2) YouTube Lite v2.1.0
 python youtube-lite/deploy.py --host 192.168.1.XXX
 ```
 
-*(İsterseniz repoda hazır derlenmiş `uydu-tv/org.local.uydutv_1.4.0_all.ipk` ve `youtube-lite/org.local.ytlite_2.0.0_all.ipk` dosyalarını **webOS Dev Manager** ile de yükleyebilirsiniz; ancak `uydu-tv` için Homebrew üzerinden servis yükseltme gerekir, `deploy.py` bunu otomatik yapar.)*
+*(İsterseniz repoda hazır derlenmiş `uydu-tv/org.local.uydutv_1.4.0_all.ipk` ve `youtube-lite/org.local.ytlite_2.1.0_all.ipk` dosyalarını **webOS Dev Manager** ile de yükleyebilirsiniz; ancak `uydu-tv` için Homebrew üzerinden servis yükseltme gerekir, `deploy.py` bunu otomatik yapar.)*
 
 ### 3. Sistem Hızlandırma ve Otomatik Başlatma Betiklerini Yükleyin
 ```bash
@@ -98,12 +113,12 @@ Stok `com.webos.app.livetv` arayüzünün hantal QML/Web katmanı yerine doğrud
 
 ---
 
-### 2. YouTube Lite (`org.local.ytlite` v2.0.0)
+### 2. YouTube Lite (`org.local.ytlite` v2.1.0)
 Eski TV'lerin 768 MB – 1.5 GB RAM sınırında takılmadan çalışacak şekilde sıfırdan yazılmış hafif YouTube istemcisi:
 
-- **~31 MB Servis Belleği:** Resmi uygulamadaki ağır Cobalt/WebGL arayüzü yerine sade kartlı 720p grid arayüzü.
+- **~31 MB Servis Belleği & RAM Dostu Tasarım:** Resmi uygulamadaki ağır Cobalt/WebGL arayüzü yerine sade kartlı 720p grid arayüzü. Video açıldığında arka plan kart görsellerini DOM'dan temizleyerek donanım kod çözücüye boş GPU/sistem belleği bırakır.
 - **Reklamsız + SponsorBlock:** Reklamları atlar, video içi sponsor/intro/outro bölümlerini SponsorBlock API üzerinden otomatik geçer.
-- **LG Donanım 1080p/720p Oynatma (Yerel Proxy + MPEG-DASH):** Video ve ses akışlarını birleştirmek için QtWebKit'in eski MSE motorunu zorlamak yerine, Node servisindeki yerleşik HTTP proxy üzerinden `sidx` atomlarını parse edip `SegmentList` `.mpd` manifesti üretir ve LG'ye özel `MPEG-DASH` `mediaOption` ile donanım dekoderine verir. Sorun çıkan nadir videolarda otomatik MP4 fallback yapar.
+- **LG Donanım 1080p/720p Oynatma (Yerel Proxy + MPEG-DASH):** Video ve ses akışlarını birleştirmek için QtWebKit'in eski MSE motorunu zorlamak yerine, Node servisindeki yerleşik HTTP proxy (`maxSockets=32`, otomatik yeniden deneme + şeffaf `403` akış yenileme) üzerinden `sidx` atomlarını parse edip `SegmentList` `.mpd` manifesti üretir ve LG'ye özel `MPEG-DASH` `mediaOption` ile donanım dekoderine verir. Sorun çıkan durumlarda konum kaybetmeden akışı yeniler ve adım adım düşük DASH/MP4 kalitelerine geçer.
 - **Google Hesabı Girişi:** `google.com/device` (TV OAuth) ile güvenli oturum açarak **Abonelikler**, **Ana Sayfa Önerileri** ve **Beğenilenler** akışınızı senkronize eder (`ytlite_auth.json` sadece TV içinde saklanır).
 
 | Kumanda Tuşu (Gezinti) | İşlev |
@@ -133,7 +148,7 @@ Betikler `/var/lib/webosbrew/init.d/` altına yüklenir ve sistem bölümlerine 
 
 | Dosya | Görev |
 | :--- | :--- |
-| `40-uydutv-priority` | `org.local.uydutv.service` (`nice -6`, `oom -450`), Uydu TV `QtWebProcess` (`nice -5`, `oom -400`), `tvservice` (`nice -5`, `oom -350`) ve `iepg` (`nice -1`, `oom -150`) süreçlerine öncelik verir; arka planda kalmış 64 MB üstü boş `QtWebProcess` süreçlerini temizler (`--watch` kilidi ile tek örnek çalışır). |
+| `40-uydutv-priority` | `org.local.uydutv.service` (`nice -6`, `oom -450`), Uydu TV `QtWebProcess` (`nice -5`, `oom -400`), `org.local.ytlite.service` (`nice -4`, `oom -350`), YouTube Lite `QtWebProcess` (`nice -4`, `oom -300`), `tvservice` (`nice -5`, `oom -350`) ve `iepg` (`nice -1`, `oom -150`) süreçlerine öncelik verir; arka planda kalmış 64 MB üstü boş `QtWebProcess` süreçlerini temizler (`--watch` kilidi ile tek örnek çalışır). |
 | `50-uydutv-elevate` | Her açılışta `elevate-service` + `ls-control scan-services` çalıştırarak `org.local.uydutv.service` ve `org.local.ytlite.service` servislerinin `luna://com.webos.service.tv.broadcast` gibi korumalı bus'lara erişimini korur. |
 | `60-system-debloat` | Açılıştan 25 sn sonra telemetri/kullanılmayan servisleri (`rdxd`, `crashd`, `pushmanager`, `second-screen-gateway`, `miracast`, `dmr`, `alljoyn-daemon`, `sdx`, vb.) çalışma zamanında durdurur; arka plandaki ölü `browser`/`discovery`/`livetv` pencerelerini kapatır (ön planda aktifse dokunmaz!); `swappiness=60`, `vfs_cache_pressure=120`, `min_free_kbytes=16384` ayarlar ve tarayıcı geçici önbelleklerini temizler. |
 | `70-uydutv-autostart` | TV soğuk açılışta stok Live TV'yi kapatıp yerine `org.local.uydutv` uygulamasını başlatır. Kullanıcı kumandadan zaten HDMI, Ayarlar veya YouTube'a geçmişse kesinlikle odak çalmaz. |
@@ -192,9 +207,14 @@ Bu projeyi geliştirirken eski webOS cihazlarda karşılaştığımız tüm krit
 - **Sorun:** Ekranda pembe imleç aktifken yön tuşuna basıldığında televizyon imleci gizlemek yerine hemen sonraki kanala atlıyordu.
 - **Çözüm:** `cursorStateChange` olayı + `1536`/`1537` tuş kodları ve 450 ms'lik bir koruma penceresi (`CURSOR_DISMISS_GUARD_MS`) eklenerek imleç gizleme basışının kanal değiştirmesi engellendi.
 
-### 7. YouTube Bot Koruması ve Arama Parametresi
-- **Sorun:** Bazı InnerTube istemcileri "Sign in to confirm you're not a bot" uyarısı döndürüyor veya arama sonuçlarında oynatılamayan playlist/kanal karışıyordu.
-- **Çözüm:** Oynatma ve arama için taze `visitor_id` ile `ANDROID_VR 1.65.10` istemcisi, aramada sadece videoları getiren `params: "EgIQAQ=="` filtresi ve eski `FEtrending` yerine güncel ana akışlar kullanıldı.
+### 7. YouTube 1–2 Dakika Sonra `"Bu video bu cihazda oynatılamadı"` Hatası & Bot Koruması
+- **Sorun:** YouTube videoları ilk ~55–60 saniye sorunsuz oynuyor, ardından Google CDN (`googlevideo.com`) sonraki DASH segmentlerine ve `360p MP4` akışına `HTTP 403 Forbidden` döndürerek oynatımı kesiyordu. Ayrıca arama sonuçlarında playlist/kanal kartları karışabiliyordu.
+- **Kök Neden:** `ANDROID_VR` istemci imzasından gelen akış URL'lerinin ilk ara bellek sonrası GVS PO Token doğrulamasına takılması ve Node v0.10'da varsayılan `maxSockets = 5` sınırının eşzamanlı parçalarda dar boğaz oluşturması.
+- **Çözüm (v2.1.0):**
+  1. Akış çözümleme birincil olarak şifresiz/PO-tokensız tam H.264+AAC DASH sunan `VISIONOS 1.02` + yedek `IOS_PRODUCER 0.147.945` istemcilerine geçirildi; her istek eşleşen `visitorData` + istemci `User-Agent` ile imzalandı.
+  2. Node proxy `maxSockets = 32`, otomatik yeniden deneme ve olası `403` yanıtında akışı arka planda yenileyip (`resolvePlayerStreams`) tam kaldığı byte aralığından devam etme desteği eklendi.
+  3. Oynatıcı tarafında `1080p -> 720p -> 480p -> 360p` DASH kademeli geçiş, kaldığı saniyeden akış yenileme ve düşük RAM için video açıkken arka plan kart DOM temizliği uygulandı.
+  4. Aramada yalnızca videoları getiren `params: "EgIQAQ=="` filtresi korundu.
 
 ---
 

@@ -60,10 +60,14 @@ apply_once() {
   for p in $(find_pids 'org.local.uydutv.service'); do
     set_prio "$p" -6 -450
   done
+  for p in $(find_pids 'org.local.ytlite.service'); do
+    set_prio "$p" -4 -350
+  done
   for p in $(find_pids 'QtWebProcess'); do
     cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
     case "$cmd" in
       *org.local.uydutv*) set_prio "$p" -5 -400 ;;
+      *org.local.ytlite*) set_prio "$p" -4 -300 ;;
       *com.webos.app.i*) set_prio "$p" 0 100 ;;
     esac
   done

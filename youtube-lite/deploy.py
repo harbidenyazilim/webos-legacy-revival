@@ -21,7 +21,7 @@ def main():
         print("Error: --host <TV_IP> or TV_HOST environment variable is required.", file=sys.stderr)
         sys.exit(2)
 
-    deploy_ipk(HERE, "org.local.ytlite", "org.local.ytlite.service", "2.0.0", args.host, args.port, launch=not args.no_launch)
+    deploy_ipk(HERE, "org.local.ytlite", "org.local.ytlite.service", "2.1.0", args.host, args.port, launch=not args.no_launch)
 
 
 if __name__ == "__main__":

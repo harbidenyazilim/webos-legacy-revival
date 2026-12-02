@@ -1,4 +1,4 @@
-/* YouTube Lite v2.0.0 — Crash-Proof MSE 1.0 HD + SponsorBlock + Google TV OAuth (strict ES5) */
+/* YouTube Lite v2.1.0 — LG Hardware MPEG-DASH HD + SponsorBlock + Google TV OAuth (strict ES5) */
 (function () {
   "use strict";
 
@@ -139,7 +139,9 @@
     relOpen: false,
     relIdx: 0,
     backArmUntil: 0,
-    pendingSeekTime: 0
+    pendingSeekTime: 0,
+    streamRetries: 0,
+    lastLogSec: 0
   };
 
   var timers = {
@@ -266,390 +268,6 @@
       try { if (keepAliveBridge.cancel) { keepAliveBridge.cancel(); } } catch (e) {}
       keepAliveBridge = null;
     }
-  }
-
-  /* =========================================================================
-     NATIVE HARDWARE MSE 1.0 STREAMING ENGINE (Qt5WebKit 5.2 / webOS 2.2)
-     ========================================================================= */
-  var mse = {
-    active: false,
-    session: 0,
-    videoId: "",
-    ms: null,
-    objUrl: "",
-    segmap: null,
-    pumpTimer: null,
-    segmapXhr: null,
-    endedSignaled: false,
-    tracks: {} /* video / audio track state */
-  };
-
-  function getMediaSourceCtor() {
-    return window.MediaSource || window.WebKitMediaSource || null;
-  }
-
-  function abortTrackXhr(tr) {
-    if (tr && tr.xhr) {
-      try { tr.xhr.abort(); } catch (e) {}
-      tr.xhr = null;
-      tr.fetching = false;
-    }
-  }
-
-  function destroyMse() {
-    mse.active = false;
-    mse.session++;
-    if (mse.pumpTimer) { window.clearInterval(mse.pumpTimer); mse.pumpTimer = null; }
-    if (mse.segmapXhr) { try { mse.segmapXhr.abort(); } catch (e) {} mse.segmapXhr = null; }
-    abortTrackXhr(mse.tracks.video);
-    abortTrackXhr(mse.tracks.audio);
-    mse.tracks = {};
-    mse.segmap = null;
-    mse.ms = null;
-    mse.endedSignaled = false;
-    if (mse.objUrl) {
-      try {
-        var U = window.URL || window.webkitURL;
-        if (U && U.revokeObjectURL) { U.revokeObjectURL(mse.objUrl); }
-      } catch (e) {}
-      mse.objUrl = "";
-    }
-  }
-
-  function findSegIdxForTime(segs, sec) {
-    var i;
-    for (i = 0; i < segs.length; i++) {
-      if (sec < segs[i].end - 0.05) { return i; }
-    }
-    return Math.max(0, segs.length - 1);
-  }
-
-  function trackBufferedAhead(tr, cur) {
-    try {
-      if (!tr || !tr.sb || !tr.sb.buffered || tr.sb.buffered.length === 0) { return 0; }
-      var i, s, e;
-      for (i = 0; i < tr.sb.buffered.length; i++) {
-        s = tr.sb.buffered.start(i);
-        e = tr.sb.buffered.end(i);
-        if (cur >= s - 1.0 && cur <= e + 0.5) {
-          return Math.max(0, e - cur);
-        }
-      }
-    } catch (e) {}
-    return 0;
-  }
-
-  function fetchChunk(videoId, itag, rangeStr, attempt, sessionId, onDone) {
-    var xhr = new window.XMLHttpRequest();
-    var url = PROXY_BASE + "/chunk/" + videoId + "/" + itag + "/" + rangeStr;
-    xhr.open("GET", url, true);
-    xhr.responseType = "arraybuffer";
-    xhr.timeout = 18000;
-    xhr.onload = function () {
-      if (mse.session !== sessionId || !mse.active) { return; }
-      if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.byteLength > 0) {
-        onDone(null, new window.Uint8Array(xhr.response));
-      } else if (attempt < 3) {
-        window.setTimeout(function () {
-          if (mse.session === sessionId && mse.active) {
-            fetchChunk(videoId, itag, rangeStr, attempt + 1, sessionId, onDone);
-          }
-        }, 400 * attempt);
-      } else {
-        onDone(new Error("HTTP " + xhr.status), null);
-      }
-    };
-    xhr.onerror = xhr.ontimeout = function () {
-      if (mse.session !== sessionId || !mse.active) { return; }
-      if (attempt < 3) {
-        window.setTimeout(function () {
-          if (mse.session === sessionId && mse.active) {
-            fetchChunk(videoId, itag, rangeStr, attempt + 1, sessionId, onDone);
-          }
-        }, 450 * attempt);
-      } else {
-        onDone(new Error("Ağ hatası"), null);
-      }
-    };
-    xhr.send(null);
-    return xhr;
-  }
-
-  function appendToTrack(tr, bytes, sessionId, onAppended) {
-    if (mse.session !== sessionId || !mse.active || !tr || !tr.sb || !mse.ms || mse.ms.readyState !== "open") {
-      return;
-    }
-    if (tr.sb.updating) {
-      tr.pendingBuf = bytes;
-      tr.pendingCb = onAppended;
-      return;
-    }
-    try {
-      dlog("APP_CALL " + tr.kind + " len=" + bytes.byteLength + " init=" + tr.initDone);
-      tr.afterUpdateCb = onAppended;
-      tr.sb.appendBuffer(bytes);
-    } catch (e) {
-      dlog("APPEND_ERR " + tr.kind + " " + (e && e.message ? e.message : e));
-      /* If QuotaExceededError, evict old buffer aggressively and retry once */
-      if (e && (e.name === "QuotaExceededError" || e.code === 22)) {
-        try {
-          var cur = el.video.currentTime || 0;
-          if (cur > 8 && !tr.sb.updating) {
-            tr.pendingBuf = bytes;
-            tr.pendingCb = onAppended;
-            tr.sb.remove(0, cur - 6);
-            return;
-          }
-        } catch (e2) {}
-      }
-      onAppended(e);
-    }
-  }
-
-  function pumpTrack(tr, sessionId) {
-    if (mse.session !== sessionId || !mse.active || !tr || !tr.sb) { return; }
-    if (tr.fetching || tr.sb.updating || tr.pendingBuf) { return; }
-    if (!tr.initDone) {
-      tr.fetching = true;
-      tr.xhr = fetchChunk(mse.videoId, tr.itag, tr.initRange, 1, sessionId, function (err, bytes) {
-        tr.xhr = null;
-        if (mse.session !== sessionId || !mse.active) { return; }
-        if (err || !bytes) {
-          tr.fetching = false;
-          dlog("INIT_ERR " + tr.kind + " " + (err && err.message));
-          fallbackFromMse("init_err");
-          return;
-        }
-        appendToTrack(tr, bytes, sessionId, function (aErr) {
-          tr.fetching = false;
-          if (aErr) { fallbackFromMse("init_append_err"); return; }
-          tr.initDone = true;
-          pumpTrack(tr, sessionId);
-        });
-      });
-      return;
-    }
-
-    var cur = el.video.currentTime || 0;
-
-    /* Evict old buffer > 25s behind playhead to keep TV RAM tiny */
-    try {
-      if (tr.sb.buffered && tr.sb.buffered.length > 0) {
-        var bStart = tr.sb.buffered.start(0);
-        if (cur - bStart > 28 && cur > 25) {
-          tr.sb.remove(0, cur - 20);
-          return;
-        }
-      }
-    } catch (e) {}
-
-    if (tr.nextIdx >= tr.segs.length) {
-      tr.done = true;
-      maybeEndMseStream(sessionId);
-      return;
-    }
-
-    var ahead = trackBufferedAhead(tr, cur);
-    var targetAhead = (tr.kind === "video") ? 18 : 22;
-    if (ahead >= targetAhead) { return; }
-
-    var seg = tr.segs[tr.nextIdx];
-    tr.fetching = true;
-    tr.xhr = fetchChunk(mse.videoId, tr.itag, seg.range, 1, sessionId, function (err, bytes) {
-      tr.xhr = null;
-      if (mse.session !== sessionId || !mse.active) { return; }
-      if (err || !bytes) {
-        tr.fetching = false;
-        dlog("SEG_ERR " + tr.kind + "#" + tr.nextIdx + " " + (err && err.message));
-        return; /* Pump timer will retry cleanly without crashing */
-      }
-      var appendedIdx = tr.nextIdx;
-      appendToTrack(tr, bytes, sessionId, function (aErr) {
-        tr.fetching = false;
-        if (!aErr && tr.nextIdx === appendedIdx) {
-          tr.nextIdx++;
-          if (tr.nextIdx >= tr.segs.length) {
-            tr.done = true;
-            maybeEndMseStream(sessionId);
-          } else {
-            pumpTrack(tr, sessionId);
-          }
-        }
-      });
-    });
-  }
-
-  function maybeEndMseStream(sessionId) {
-    if (mse.session !== sessionId || !mse.active || mse.endedSignaled) { return; }
-    var v = mse.tracks.video;
-    var a = mse.tracks.audio;
-    if (v && a && v.done && a.done && !v.sb.updating && !a.sb.updating && mse.ms && mse.ms.readyState === "open") {
-      mse.endedSignaled = true;
-      try { mse.ms.endOfStream(); } catch (e) {}
-    }
-  }
-
-  function handleMseSeek(targetSec) {
-    if (!mse.active || !mse.segmap) { return; }
-    var sid = mse.session;
-    var kinds = ["video", "audio"];
-    var i, tr;
-    mse.endedSignaled = false;
-    for (i = 0; i < kinds.length; i++) {
-      tr = mse.tracks[kinds[i]];
-      if (!tr) { continue; }
-      abortTrackXhr(tr);
-      tr.pendingBuf = null;
-      tr.pendingCb = null;
-      tr.done = false;
-      tr.nextIdx = findSegIdxForTime(tr.segs, targetSec);
-      pumpTrack(tr, sid);
-    }
-  }
-
-  function fallbackFromMse(reason) {
-    dlog("MSE_FALLBACK " + reason);
-    destroyMse();
-    /* Jump directly to first muxed MP4 quality instead of looping other MSE qualities */
-    var i;
-    for (i = 0; i < state.qualities.length; i++) {
-      if (state.qualities[i].mode === "mp4") {
-        state.qualIdx = i;
-        showToast("MP4 moduna geçildi (" + state.qualities[i].label + ")", 2200);
-        loadCurrentQuality(el.video.currentTime || state.pendingSeekTime || 0);
-        return;
-      }
-    }
-    el.loadingSub.textContent = "Bu video bu cihazda oynatılamadı (" + reason + ").";
-  }
-
-  function startMseQuality(q, seekToSec) {
-    destroyMse();
-    var MS = getMediaSourceCtor();
-    if (!MS) {
-      fallbackFromMse("no_mse_api");
-      return;
-    }
-
-    var sid = ++mse.session;
-    mse.active = true;
-    mse.videoId = state.playingItem.id;
-    dlog("MSE_START " + mse.videoId + " " + q.label);
-
-    var xhr = new window.XMLHttpRequest();
-    mse.segmapXhr = xhr;
-    xhr.open("GET", q.segmapUrl, true);
-    xhr.timeout = 12000;
-    xhr.onload = function () {
-      mse.segmapXhr = null;
-      if (mse.session !== sid || !mse.active) { return; }
-      var map = null;
-      try { map = JSON.parse(xhr.responseText); } catch (e) {}
-      if (!map || !map.ok || !map.video || !map.audio) {
-        fallbackFromMse("segmap_bad");
-        return;
-      }
-
-      var vMime = map.video.mime;
-      var aMime = map.audio.mime;
-      var vOk = false;
-      var aOk = false;
-      try {
-        vOk = MS.isTypeSupported(vMime);
-        aOk = MS.isTypeSupported(aMime);
-      } catch (e) {}
-      dlog("MSE_SUPPORT v=" + vOk + "(" + vMime + ") a=" + aOk + "(" + aMime + ")");
-      if (!vOk || !aOk) {
-        fallbackFromMse("codec_unsup");
-        return;
-      }
-
-      mse.segmap = map;
-      var ms = new MS();
-      mse.ms = ms;
-      var U = window.URL || window.webkitURL;
-      mse.objUrl = U.createObjectURL(ms);
-
-      var onOpen = function () {
-        if (mse.session !== sid || !mse.active) { return; }
-        dlog("MSE_OPEN dur=" + map.durationSec);
-        try {
-          var vSb = ms.addSourceBuffer(vMime);
-          var aSb = ms.addSourceBuffer(aMime);
-          dlog("MSE_ADDED_SBS");
-
-          var initTrack = function (kind, sb, info) {
-            var tr = {
-              kind: kind,
-              sb: sb,
-              itag: info.itag,
-              initRange: info.initRange,
-              segs: info.segs,
-              initDone: false,
-              nextIdx: seekToSec > 1 ? findSegIdxForTime(info.segs, seekToSec) : 0,
-              fetching: false,
-              xhr: null,
-              done: false,
-              pendingBuf: null,
-              pendingCb: null,
-              afterUpdateCb: null
-            };
-            sb.addEventListener("updateend", function () {
-              if (mse.session !== sid || !mse.active) { return; }
-              var cb = tr.afterUpdateCb;
-              tr.afterUpdateCb = null;
-              if (tr.pendingBuf) {
-                var b = tr.pendingBuf;
-                var pcb = tr.pendingCb;
-                tr.pendingBuf = null;
-                tr.pendingCb = null;
-                appendToTrack(tr, b, sid, pcb);
-                return;
-              }
-              if (cb) { cb(null); }
-            });
-            sb.addEventListener("error", function () {
-              dlog("SB_ERR " + kind);
-            });
-            return tr;
-          };
-
-          mse.tracks.video = initTrack("video", vSb, map.video);
-          mse.tracks.audio = initTrack("audio", aSb, map.audio);
-
-          pumpTrack(mse.tracks.video, sid);
-          pumpTrack(mse.tracks.audio, sid);
-
-          mse.pumpTimer = window.setInterval(function () {
-            if (mse.session !== sid || !mse.active) { return; }
-            pumpTrack(mse.tracks.video, sid);
-            pumpTrack(mse.tracks.audio, sid);
-          }, 400);
-
-          if (seekToSec > 1) {
-            try { el.video.currentTime = seekToSec; } catch (e) {}
-          }
-          try { el.video.play(); } catch (e) {}
-        } catch (e) {
-          dlog("MSE_OPEN_EXC " + (e && e.message ? e.message : e));
-          fallbackFromMse("open_exc");
-        }
-      };
-
-      ms.addEventListener("sourceopen", onOpen);
-      ms.addEventListener("webkitsourceopen", onOpen);
-
-      try { el.video.pause(); } catch (e) {}
-      el.video.innerHTML = "";
-      el.video.src = mse.objUrl;
-      el.video.load();
-    };
-    xhr.onerror = xhr.ontimeout = function () {
-      mse.segmapXhr = null;
-      if (mse.session !== sid || !mse.active) { return; }
-      fallbackFromMse("segmap_net");
-    };
-    xhr.send(null);
   }
 
   /* =========================================================================
@@ -1095,7 +713,6 @@
     var q = state.qualities[state.qualIdx];
     if (!q) { return; }
     clearLoadWatchdog();
-    destroyMse();
     state.pendingSeekTime = seekToSec || 0;
     el.btnQual.textContent = q.label;
     el.loadingSub.textContent = q.label + " yükleniyor…";
@@ -1113,15 +730,15 @@
     if (q.mode === "dash") {
       var opt = encodeURIComponent(JSON.stringify({ mediaTransportType: "MPEG-DASH" }));
       src.type = "application/dash+xml;mediaOption=" + opt;
-      dlog("DASH_START " + state.playingItem.id + " " + q.label);
+      dlog("DASH_START " + state.playingItem.id + " " + q.label + " seek=" + Math.round(state.pendingSeekTime));
     } else {
       src.type = "video/mp4";
-      dlog("MP4_START " + state.playingItem.id + " " + q.label);
+      dlog("MP4_START " + state.playingItem.id + " " + q.label + " seek=" + Math.round(state.pendingSeekTime));
     }
     src.addEventListener("error", function () {
       if (state.mode === "player" && state.playSession === mySession && state.qualIdx === attemptedIdx) {
         dlog("SRC_ERR " + q.label);
-        fallbackFromDashOrMp4("src_err");
+        recoverOrFallback("src_err");
       }
     });
     el.video.appendChild(src);
@@ -1131,24 +748,41 @@
     timers.loadWatchdog = window.setTimeout(function () {
       if (state.mode === "player" && state.playSession === mySession && state.qualIdx === attemptedIdx && el.video.readyState < 2) {
         dlog("WATCHDOG_FALLBACK " + q.label + " rs=" + el.video.readyState);
-        fallbackFromDashOrMp4("timeout");
+        recoverOrFallback("timeout");
       }
-    }, 7000);
+    }, 12000);
   }
 
-  function fallbackFromDashOrMp4(reason) {
+  function recoverOrFallback(reason) {
+    var curPos = el.video.currentTime || 0;
     var curQ = state.qualities[state.qualIdx];
-    if (curQ && curQ.mode === "dash") {
-      /* Jump straight to MP4 fallback instead of waiting on 3 DASH modes! */
-      var i;
-      for (i = 0; i < state.qualities.length; i++) {
-        if (state.qualities[i].mode === "mp4") {
-          state.qualIdx = i;
-          showToast("HD DASH açılamadı (" + reason + "), " + state.qualities[i].label + " açılıyor…", 2200);
-          loadCurrentQuality(el.video.currentTime || state.pendingSeekTime || 0);
-          return;
+    var mySession = state.playSession;
+    if (curPos > 3 && state.streamRetries < 2 && state.playingItem) {
+      state.streamRetries++;
+      var resumePos = curPos || state.pendingSeekTime || 0;
+      var targetLabel = (curQ && curQ.label) || state.prefQuality;
+      dlog("STREAM_REFRESH #" + state.streamRetries + " at=" + Math.round(resumePos) + " r=" + reason);
+      showToast("Akış yenileniyor…", 1800);
+      lunaCall("resolve", { videoId: state.playingItem.id, forceRefresh: true }, function (res) {
+        if (state.mode !== "player" || state.playSession !== mySession) { return; }
+        if (res && res.returnValue && res.qualities && res.qualities.length > 0) {
+          state.qualities = res.qualities;
+          var matchedIdx = 0;
+          var i;
+          for (i = 0; i < res.qualities.length; i++) {
+            if (res.qualities[i].label === targetLabel) { matchedIdx = i; break; }
+          }
+          state.qualIdx = matchedIdx;
+          loadCurrentQuality(resumePos);
+        } else {
+          fallbackQuality();
         }
-      }
+      }, function () {
+        if (state.mode === "player" && state.playSession === mySession) {
+          fallbackQuality();
+        }
+      }, 9000);
+      return;
     }
     fallbackQuality();
   }
@@ -1160,6 +794,7 @@
       showToast(prevLabel + " açılamadı, " + state.qualities[state.qualIdx].label + " deneniyor…", 2200);
       loadCurrentQuality(el.video.currentTime || state.pendingSeekTime || 0);
     } else {
+      dlog("PLAYBACK_FAILED");
       el.loadingSub.textContent = "Bu video bu cihazda oynatılamadı.";
     }
   }
@@ -1169,6 +804,7 @@
       showToast("Tek kalite mevcut: " + (state.qualities[0] ? state.qualities[0].label : "-"), 1800);
       return;
     }
+    state.streamRetries = 0;
     var pos = el.video.currentTime || 0;
     state.qualIdx = (state.qualIdx + 1) % state.qualities.length;
     state.prefQuality = state.qualities[state.qualIdx].label;
@@ -1180,7 +816,6 @@
   function openVideo(item) {
     if (!item || !item.id) { return; }
     clearLoadWatchdog();
-    destroyMse();
     if (timers.autoNext) { window.clearTimeout(timers.autoNext); timers.autoNext = null; }
 
     var mySession = ++state.playSession;
@@ -1193,8 +828,11 @@
     state.related = [];
     state.relOpen = false;
     state.relIdx = 0;
+    state.streamRetries = 0;
+    state.lastLogSec = 0;
 
     el.browseView.className = "browse-view hidden";
+    el.cardGrid.innerHTML = "";
     el.playerView.className = "player-view";
     el.relDrawer.className = "rel-drawer hidden";
     el.sbMarkers.innerHTML = "";
@@ -1255,7 +893,6 @@
   function closePlayer() {
     state.playSession++;
     clearLoadWatchdog();
-    destroyMse();
     if (timers.autoNext) { window.clearTimeout(timers.autoNext); timers.autoNext = null; }
     if (timers.osd) { window.clearTimeout(timers.osd); timers.osd = null; }
     try { el.video.pause(); } catch (e) {}
@@ -1265,6 +902,7 @@
 
     state.mode = "browse";
     state.relOpen = false;
+    el.relRow.innerHTML = "";
     el.playerView.className = "player-view hidden";
     el.browseView.className = "browse-view";
     renderGrid();
@@ -1319,7 +957,6 @@
     var dur = (el.video.duration && isFinite(el.video.duration)) ? el.video.duration : ((state.playingItem && state.playingItem.durationSec) || 0);
     if (!dur || dur <= 0) { return; }
     var target = Math.max(0, Math.min(dur - 1, targetSec));
-    if (mse.active) { handleMseSeek(target); }
     try { el.video.currentTime = target; } catch (e) {}
     showPlayerOsd(false);
   }
@@ -1364,8 +1001,8 @@
   el.video.addEventListener("error", function () {
     if (state.mode !== "player") { return; }
     var code = el.video.error ? el.video.error.code : 0;
-    dlog("VIDEO_ERR code=" + code);
-    fallbackFromDashOrMp4("video_err_" + code);
+    dlog("VIDEO_ERR code=" + code + " t=" + Math.round(el.video.currentTime || 0));
+    recoverOrFallback("video_err_" + code);
   });
 
   el.video.addEventListener("timeupdate", function () {
@@ -1389,10 +1026,11 @@
     }
 
     if (dur > 0) {
-      var bucket = Math.floor(cur / 5) * 5;
-      if (bucket > 0 && bucket !== state.lastLogSec && bucket <= 20) {
+      var bucket = Math.floor(cur / 30) * 30;
+      if (bucket > 0 && bucket !== state.lastLogSec && bucket <= 600) {
         state.lastLogSec = bucket;
-        dlog("PLAY_PROGRESS t=" + bucket + "/" + Math.round(dur) + " mode=" + (mse.active ? "mse" : "mp4"));
+        var curQ = state.qualities[state.qualIdx];
+        dlog("PLAY_PROGRESS t=" + bucket + "/" + Math.round(dur) + " mode=" + (curQ ? (curQ.mode + ":" + curQ.label) : "unknown"));
       }
       el.seekFill.style.width = Math.min(100, (cur / dur) * 100).toFixed(2) + "%";
       el.posdTime.textContent = fmtTime(cur) + " / " + fmtTime(dur);
@@ -1706,6 +1344,25 @@
     if (ev && ev.detail) { handleLaunchParams(ev.detail); }
   });
 
+  function onVisibilityChanged() {
+    var hidden = !!(document.hidden || document.webkitHidden);
+    if (hidden) {
+      clearLoadWatchdog();
+      if (state.mode === "player") {
+        state.pendingSeekTime = el.video.currentTime || state.pendingSeekTime || 0;
+        try { el.video.pause(); } catch (e) {}
+      }
+    } else if (state.mode === "player" && state.qualities.length > 0) {
+      if (el.video.readyState >= 2) {
+        try { el.video.play(); } catch (e) {}
+      } else {
+        loadCurrentQuality(state.pendingSeekTime || 0);
+      }
+    }
+  }
+  document.addEventListener("visibilitychange", onVisibilityChanged);
+  document.addEventListener("webkitvisibilitychange", onVisibilityChanged);
+
   /* Boot */
   state.favs = loadJson(STORAGE_FAVS, []);
   state.history = loadJson(STORAGE_HIST, []);
@@ -1714,7 +1371,7 @@
 
   updateAccountUi();
   startKeepAlive(function (kaRes) {
-    dlog("BOOT_OK mse=" + (!!getMediaSourceCtor()));
+    dlog("BOOT_OK v2.1.0");
     var autoPlayed = false;
     if (window.PalmSystem && window.PalmSystem.launchParams) {
       autoPlayed = handleLaunchParams(window.PalmSystem.launchParams);

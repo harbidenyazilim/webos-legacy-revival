@@ -5,7 +5,7 @@ Aşağıdaki metni kopyalayıp kullandığınız yapay zeka asistanına (**Claud
 ---
 
 ```text
-Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.0.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
+Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.1.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
 
 Televizyon bilgilerim:
 - TV Yerel IP Adresi: <TV_IP_ADRESI_YAZIN> (ör. 192.168.1.50)
