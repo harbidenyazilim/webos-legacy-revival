@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>YouTube Lite</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Browse View -->
+  <div id="browse-view" class="browse-view">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-badge">▶</span>
+        <span class="brand-name">YouTube <span class="brand-lite">Lite</span></span>
+      </div>
+      <div id="nav-tabs" class="nav-tabs"></div>
+      <div class="top-meta">
+        <span id="btn-account" class="acc-pill">👤 Giriş Yap</span>
+      </div>
+    </div>
+
+    <!-- Google Account TV Sign-In Modal -->
+    <div id="auth-modal" class="auth-modal hidden">
+      <div class="auth-card">
+        <div class="auth-title">YouTube Hesabına Giriş</div>
+        <div id="auth-body" class="auth-body">
+          <div class="auth-step">1. Telefon veya bilgisayardan şu adrese gidin:</div>
+          <div id="auth-url" class="auth-url">google.com/device</div>
+          <div class="auth-step">2. Ekrandaki aktivasyon kodunu girin:</div>
+          <div id="auth-code" class="auth-code">---- ----</div>
+          <div id="auth-status" class="auth-status">Aktivasyon kodu alınıyor…</div>
+        </div>
+        <div id="auth-signed" class="auth-signed hidden">
+          <div id="auth-user-name" class="auth-user-name"></div>
+          <div id="auth-user-handle" class="auth-user-handle"></div>
+          <div class="auth-step">Ana Sayfa, Abonelikler, Beğenilenler ve Geçmiş aktif.</div>
+        </div>
+        <div class="auth-actions">
+          <span id="btn-auth-logout" class="abtn abtn-danger hidden">Hesaptan Çıkış Yap</span>
+          <span id="btn-auth-close" class="abtn abtn-primary">Kapat (Geri)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Inline Zero-Lag Search Drawer -->
+    <div id="search-drawer" class="search-drawer hidden">
+      <div class="search-bar-row">
+        <div class="search-input-box">
+          <span class="search-ico">⌕</span>
+          <span id="search-query" class="search-query"></span>
+        </div>
+        <div id="recent-chips" class="recent-chips"></div>
+      </div>
+      <div id="kb-grid" class="kb-grid"></div>
+    </div>
+
+    <!-- Status / Section Heading -->
+    <div class="grid-head">
+      <span id="grid-title" class="grid-title">Keşfet</span>
+      <span id="grid-status" class="grid-status">Yükleniyor…</span>
+    </div>
+
+    <!-- Fast 4x2 Windowed Card Grid -->
+    <div id="card-grid" class="card-grid"></div>
+
+    <!-- Bottom Hint Bar -->
+    <div class="browse-foot">
+      <span><b>▲▼◀▶</b> Gez</span>
+      <span><b>OK</b> İzle</span>
+      <span><b class="k-yellow">Sarı</b> Ara</span>
+      <span><b class="k-green">Yeşil</b> Hesap</span>
+      <span><b class="k-red">Kırmızı</b> ★ Favori</span>
+      <span><b>Geri</b> Çıkış</span>
+      <span id="grid-page" class="grid-page"></span>
+    </div>
+  </div>
+
+  <!-- Fullscreen Hardware Video Player View -->
+  <div id="player-view" class="player-view hidden">
+    <video id="video" class="video-el" autoplay></video>
+    <div id="video-hit" class="video-hit"></div>
+
+    <!-- Loading Spinner Card -->
+    <div id="player-loading" class="player-loading hidden">
+      <div id="loading-title" class="loading-title">Video yükleniyor…</div>
+      <div id="loading-sub" class="loading-sub">Reklamsız akış ve SponsorBlock hazırlanıyor…</div>
+    </div>
+
+    <!-- Player Controls OSD -->
+    <div id="player-osd" class="player-osd">
+      <div class="posd-top">
+        <div id="posd-title" class="posd-title"></div>
+        <div id="posd-meta" class="posd-meta"></div>
+      </div>
+
+      <div class="posd-bottom">
+        <div id="seek-wrap" class="seek-wrap">
+          <div class="seek-track">
+            <div id="seek-buf" class="seek-buf"></div>
+            <div id="seek-fill" class="seek-fill"></div>
+            <div id="sb-markers" class="sb-markers"></div>
+          </div>
+        </div>
+        <div class="posd-bar">
+          <div class="posd-left">
+            <span id="btn-play" class="pbtn">❚❚ Duraklat</span>
+            <span id="posd-time" class="posd-time">00:00 / 00:00</span>
+          </div>
+          <div class="posd-right">
+            <span id="btn-rel" class="pbtn">▼ Önerilenler</span>
+            <span id="btn-fav" class="pbtn">★ Favori</span>
+            <span id="btn-sb" class="pbtn pbtn-sb">SponsorBlock: AÇIK</span>
+            <span id="btn-qual" class="pbtn pbtn-qual">1080p</span>
+          </div>
+        </div>
+        <div class="posd-hints">
+          <span><b>OK</b> Oynat/Duraklat</span>
+          <span><b>◀▶</b> ±10 sn</span>
+          <span><b>▼</b> Önerilenler</span>
+          <span><b class="k-red">Kırmızı</b> ★ Favori</span>
+          <span><b class="k-yellow">Sarı</b> SponsorBlock</span>
+          <span><b class="k-blue">Mavi</b> Kalite</span>
+          <span><b>Geri</b> Liste</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Related / Up-Next Shelf inside Player -->
+    <div id="rel-drawer" class="rel-drawer hidden">
+      <div class="rel-head">Sonraki / Önerilen Videolar <span class="rel-hint">(◀▶ Seç · OK İzle · ▲/Geri Kapat)</span></div>
+      <div id="rel-row" class="rel-row"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "id": "org.local.uydutv",
+  "version": "1.4.0",
+  "vendor": "Yerel Uygulamalar",
+  "type": "web",
+  "main": "index.html",
+  "title": "Uydu TV",
+  "icon": "icon_flat_v3.png",
+  "largeIcon": "largeIcon_flat_v3.png",
+  "iconColor": "#cf0652",
+  "transparent": true,
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "lockable": false,
+  "uiRevision": 2,
+  "resolution": "1280x720"
+}

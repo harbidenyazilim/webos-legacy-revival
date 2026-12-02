@@ -1,0 +1,17 @@
+{
+  "id": "org.local.ytlite",
+  "version": "2.0.0",
+  "vendor": "Yerel Uygulamalar",
+  "type": "web",
+  "main": "index.html",
+  "title": "YouTube Lite",
+  "icon": "icon_ytlite.png",
+  "largeIcon": "largeIcon_ytlite.png",
+  "iconColor": "#e52d27",
+  "transparent": false,
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "lockable": false,
+  "uiRevision": 2,
+  "resolution": "1280x720"
+}

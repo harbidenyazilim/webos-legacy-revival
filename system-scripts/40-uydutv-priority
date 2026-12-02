@@ -1,0 +1,103 @@
+#!/bin/sh
+# Prioritize Uydu TV, tvservice, and EPG; reclaim heavy idle background WebProcesses.
+LOCK_FILE=/var/lib/webosbrew/.uydutv-priority.lock
+
+set_prio() {
+  pid="$1"
+  nice_val="$2"
+  oom_val="$3"
+  [ -n "$pid" ] || return 0
+  [ -d "/proc/$pid" ] || return 0
+  renice -n "$nice_val" -p "$pid" >/dev/null 2>&1 || renice "$nice_val" "$pid" >/dev/null 2>&1
+  if [ -w "/proc/$pid/oom_score_adj" ]; then
+    echo "$oom_val" > "/proc/$pid/oom_score_adj" 2>/dev/null || true
+  fi
+}
+
+find_pids() {
+  ps w 2>/dev/null | grep -F "$1" | grep -v grep | awk '{print $1}'
+}
+
+get_fg_app() {
+  luna-send -n 1 palm://com.webos.applicationManager/getForegroundAppInfo '{}' 2>/dev/null | sed -n 's/.*"appId":"\([^"]*\)".*/\1/p'
+}
+
+reclaim_empty_webproc() {
+  fg=$(get_fg_app)
+  for pid in $(find_pids 'QtWebProcess'); do
+    [ -r "/proc/$pid/cmdline" ] || continue
+    cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
+    case "$cmd" in
+      *org.local.uydutv*|*org.local.ytlite*|*org.webosbrew.hbchannel*|*com.webos.app.settings*|*com.webos.app.home*)
+        continue
+        ;;
+    esac
+    if [ -n "$fg" ]; then
+      case "$cmd" in
+        *"$fg"*) continue ;;
+      esac
+    fi
+    rss=$(awk '/^VmRSS:/ {print $2}' "/proc/$pid/status" 2>/dev/null)
+    [ -n "$rss" ] || continue
+    if [ "$rss" -gt 65536 ] 2>/dev/null; then
+      case "$cmd" in
+        *com.webos.app.i*|*com.webos.app.browser*)
+          kill -TERM "$pid" >/dev/null 2>&1 || true
+          ;;
+        *)
+          # Bare QtWebProcess without --app-id= is an idle preloaded spare
+          case "$cmd" in
+            *--app-id=*) ;;
+            *) kill -TERM "$pid" >/dev/null 2>&1 || true ;;
+          esac
+          ;;
+      esac
+    fi
+  done
+}
+
+apply_once() {
+  for p in $(find_pids 'org.local.uydutv.service'); do
+    set_prio "$p" -6 -450
+  done
+  for p in $(find_pids 'QtWebProcess'); do
+    cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
+    case "$cmd" in
+      *org.local.uydutv*) set_prio "$p" -5 -400 ;;
+      *com.webos.app.i*) set_prio "$p" 0 100 ;;
+    esac
+  done
+  for p in $(find_pids 'tvservice'); do
+    set_prio "$p" -5 -350
+  done
+  for p in $(find_pids 'iepg'); do
+    set_prio "$p" -1 -150
+  done
+  reclaim_empty_webproc
+}
+
+start_watch() {
+  if [ -f "$LOCK_FILE" ]; then
+    old=$(cat "$LOCK_FILE" 2>/dev/null)
+    if [ -n "$old" ] && [ -d "/proc/$old" ]; then
+      exit 0
+    fi
+  fi
+  (
+    echo $$ > "$LOCK_FILE"
+    sleep 10
+    while true; do
+      apply_once
+      sleep 20
+    done
+  ) </dev/null >/dev/null 2>&1 &
+}
+
+case "$1" in
+  --apply)
+    apply_once
+    ;;
+  --watch|"")
+    start_watch
+    ;;
+esac

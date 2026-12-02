@@ -1,0 +1,8 @@
+#!/bin/sh
+ELEV=/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service
+if [ -x "$ELEV" ]; then
+  for svc in org.local.uydutv.service org.local.ytlite.service; do
+    [ -d "/media/developer/apps/usr/palm/services/$svc" ] && "$ELEV" "$svc" >/dev/null 2>&1
+  done
+  ls-control scan-services >/dev/null 2>&1
+fi

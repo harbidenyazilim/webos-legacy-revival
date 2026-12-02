@@ -1,0 +1,40 @@
+#!/bin/sh
+# Replace stock Live TV at cold boot with Uydu TV without interrupting HDMI/YouTube switches.
+APP_ID=org.local.uydutv
+[ -d "/media/developer/apps/usr/palm/applications/$APP_ID" ] || exit 0
+
+get_fg() {
+  luna-send -n 1 palm://com.webos.applicationManager/getForegroundAppInfo '{}' 2>/dev/null | sed -n 's/.*"appId":"\([^"]*\)".*/\1/p'
+}
+
+(
+  sleep 6
+  i=0
+  while [ "$i" -lt 25 ]; do
+    fg=$(get_fg)
+    case "$fg" in
+      "$APP_ID")
+        exit 0
+        ;;
+      ""|com.webos.app.livetv|com.webos.app.home)
+        luna-send -n 1 palm://com.webos.applicationManager/closeByAppId '{"id":"com.webos.app.livetv"}' >/dev/null 2>&1 || true
+        sleep 1
+        luna-send -n 1 palm://com.webos.applicationManager/launch "{\"id\":\"$APP_ID\"}" >/dev/null 2>&1 || true
+        sleep 3
+        fg2=$(get_fg)
+        if [ "$fg2" = "com.webos.app.livetv" ] || [ -z "$fg2" ]; then
+          luna-send -n 1 palm://com.webos.applicationManager/closeByAppId '{"id":"com.webos.app.livetv"}' >/dev/null 2>&1 || true
+          sleep 1
+          luna-send -n 1 palm://com.webos.applicationManager/launch "{\"id\":\"$APP_ID\"}" >/dev/null 2>&1 || true
+        fi
+        exit 0
+        ;;
+      *)
+        # User already opened another input/app (e.g. HDMI, Settings, YouTube); do not steal focus.
+        exit 0
+        ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+  done
+) </dev/null >/dev/null 2>&1 &

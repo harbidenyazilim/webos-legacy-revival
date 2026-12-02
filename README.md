@@ -1,0 +1,203 @@
+# webOS Legacy Revival — Eski LG Smart TV'ler İçin Hızlandırma, Uydu TV ve YouTube Lite Paketi
+
+> **English summary:** Open-source toolkit to revive legacy LG webOS TVs (tested on webOS 2.x, compatible with 2.x/3.x). Includes **Uydu TV** (fast DVB-S/S2 live TV replacement with smart channel cleanup, categories & EPG), **YouTube Lite** (~31 MB RAM ad-free YouTube client with SponsorBlock, LG MPEG-DASH HD playback & Google OAuth), and safe **reversible runtime optimization scripts** (`init.d`). Assumes your TV already has Homebrew Channel root access. See [`AI-PROMPT.md`](AI-PROMPT.md) for zero-effort AI-assisted setup.
+
+Yıllar geçtikçe ağırlaşan, stok **Live TV** arayüzünde kanal geçişleri yavaşlayan ve resmi YouTube uygulaması kasan eski nesil LG webOS televizyonları (özellikle webOS 2.x / 3.x modelleri) sıfırdan hayata döndüren açık kaynaklı uygulama ve sistem optimizasyon paketi.
+
+Bu pakette neler var?
+- **[`uydu-tv/`](uydu-tv/) (`Uydu TV v1.4.0`)**: Stok Live TV yerine ultra hızlı kanal geçişi (adaptive zapping), popüler kanalları öne alan akıllı liste düzeni, sinyal vermeyen/şifreli kanalları otomatik ayıklama, 8 renkli kategori teması, EPG önizleme, `LIST` tuşuyla sanal klavyeli kanal arama ve `BACK` tuşuyla son 2 kanal arası tek tuş zapping.
+- **[`youtube-lite/`](youtube-lite/) (`YouTube Lite v2.0.0`)**: Sadece ~31 MB servis RAM tüketimi, reklamsız oynatma + SponsorBlock, eski QtWebKit'i çökertmeden donanım hızlandırmalı 1080p/720p MPEG-DASH oynatma (+ otomatik MP4 fallback) ve `google.com/device` üzerinden gerçek Google hesap/abonelik girişi.
+- **[`system-scripts/`](system-scripts/)**: TV açılışında Uydu TV'ye yüksek CPU/OOM önceliği veren, servis yetkilerini otomatik yenileyen, gereksiz arka plan telemetri/önbellek süreçlerini güvenli şekilde uyutan ve istenirse TV açılışında doğrudan Uydu TV'yi başlatan geri alınabilir betikler.
+
+---
+
+## En Kolay Yol: Yapay Zeka ile 5 Dakikada Kurulum
+
+Terminal komutlarıyla uğraşmak istemiyorsanız bu repoyu bilgisayarınıza indirin (veya doğrudan linkini verin) ve **[`AI-PROMPT.md`](AI-PROMPT.md)** içindeki hazır promptu **Claude Code, Cursor, Antigravity veya GitHub Copilot** gibi bir yapay zeka asistanına yapıştırın. Sadece TV'nizin yerel IP adresini yazmanız yeterli — asistan bağlantıyı test eder, tehlikeli ayarları (ör. Developer Mode kalıntısı) kontrol eder, IPK'ları derleyip yükler ve her şeyi doğrular.
+
+<details>
+<summary>Hemen kopyala-yapıştır için AI Promptunu burada aç</summary>
+
+```text
+Bu repodaki (webos-legacy-revival) Uydu TV (v1.4.0), YouTube Lite (v2.0.0) ve sistem optimizasyon betiklerini kendi LG webOS televizyonuma güvenli şekilde kurmak istiyorum.
+TV IP Adresim: <TV_IP_ADRESI>
+
+Lütfen önce Telnet (port 23) üzerinden `com.palmdts.devmode` uygulamasının kaldırılıp kaldırılmadığını ve `/var/lib/webosbrew/init.d` dizinini kontrol et. Her şey güvenliyse sırasıyla `uydu-tv/deploy.py --host <TV_IP>`, `youtube-lite/deploy.py --host <TV_IP>` ve `system-scripts/install.py --host <TV_IP>` betiklerini çalıştırıp servis yetkilerini ve bellek durumunu doğrula.
+```
+
+Tam sürüm için: [`AI-PROMPT.md`](AI-PROMPT.md)
+
+</details>
+
+---
+
+## Kısa Kurulum Rehberi (3 Adım)
+
+> **Ön Koşul:** Televizyonunuzda **Homebrew Channel (root + Telnet)** kurulmuş ve aktif olmalıdır. Bu repo root/exploit işlemi içermez; mevcut rootlu cihazlar içindir. Bilgisayarınızda **Python 3** yüklü olması yeterlidir (ek kütüphane veya webOS SDK gerektirmez).
+
+### 0. Kritik Kontrol (Mutlaka Yapın!)
+- TV'de Root işlemini tamamladıktan sonra **LG Developer Mode (`com.palmdts.devmode`) uygulamasını TV'den silmiş/kaldırmış** olun. Aksi halde 2. yeniden başlatmada root ve tüm yüklediğiniz uygulamalar silinebilir (detaylar aşağıda *Sorun #1*'de).
+- TV Ayarları > Genel > **Quick Start+ (Hızlı Başlat+)** özelliğini **Kapalı** konuma getirin.
+
+### 1. Repoyu İndirin
+```bash
+git clone https://github.com/<KULLANICI_ADINIZ>/webos-legacy-revival.git
+cd webos-legacy-revival
+```
+
+### 2. Uygulamaları TV'ye Yükleyin
+TV'nizin IP adresini `TV Ayarları > Ağ` bölümünden öğrenip şu komutları çalıştırın (scriptler IPK'yı oluşturur, Telnet üzerinden yükler, Homebrew servis yetkilerini verir ve başlatır):
+
+```bash
+# 1) Uydu TV v1.4.0
+python uydu-tv/deploy.py --host 192.168.1.XXX
+
+# 2) YouTube Lite v2.0.0
+python youtube-lite/deploy.py --host 192.168.1.XXX
+```
+
+*(İsterseniz repoda hazır derlenmiş `uydu-tv/org.local.uydutv_1.4.0_all.ipk` ve `youtube-lite/org.local.ytlite_2.0.0_all.ipk` dosyalarını **webOS Dev Manager** ile de yükleyebilirsiniz; ancak `uydu-tv` için Homebrew üzerinden servis yükseltme gerekir, `deploy.py` bunu otomatik yapar.)*
+
+### 3. Sistem Hızlandırma ve Otomatik Başlatma Betiklerini Yükleyin
+```bash
+# Tüm optimizasyonları (öncelik, servis yükseltme, güvenli debloat, açılışta Uydu TV) kurar:
+python system-scripts/install.py --host 192.168.1.XXX
+```
+
+İsteğe bağlı bayraklar:
+- Açılışta televizyonun stok Live TV ile açılmasını istiyorsanız (otomatik Uydu TV açılmasın): `--no-autostart` ekleyin.
+- Arka plan debloat betiğini istemiyorsanız: `--no-debloat` ekleyin.
+
+---
+
+## Uygulama Özellikleri ve Kumanda Tuşları
+
+### 1. Uydu TV (`org.local.uydutv` v1.4.0)
+Stok `com.webos.app.livetv` arayüzünün hantal QML/Web katmanı yerine doğrudan `com.webos.service.tv.broadcast` Luna servisine bağlı, ultra hafif HTML5/JS uydu alıcı arayüzü.
+
+- **Uyarlanabilir Hızlı Zapping:** Ardışık kanal basışlarında donanım kilidini boğmamak için Luna servis tarafında kuyruk birleştirme (`tuneQueue.pending`), kullanıcı durduğunda yalnızca en son hedef kanala geçer.
+- **Akıllı Kanal Sıralama ve Temizlik:**
+  - Şifreli/abonelik gerektiren kanalları otomatik gizler.
+  - Sinyal vermeyen veya boş kanalları otomatik tespit edip işaretler/temiz tutar (`localStorage` ile kalıcı hafıza).
+  - Popüler Türk ulusal, haber, spor ve belgesel kanallarını ön sıralara alır, tüm listeyi bozmadan düzenli gösterir.
+- **8 Renkli Kategori Teması:** Alt bilgi barı (OSD) ve kanal listesi aktif kanalın türüne göre dinamik renk değiştirir:
+  `Ulusal` (Pembe-Kırmızı) · `Haber` (Mavi) · `Spor` (Yeşil) · `Belgesel` (Amber) · `Çocuk` (Camgöbeği) · `Müzik` (Mor) · `Yerel` (Turkuaz) · `Radyo` (İndigo).
+- **Magic Remote İmleç Koruması:** Sihirli kumanda ekrandayken `OK` veya yön tuşuna bastığınızda önce imleci güvenli biçimde gizler, yanlışlıkla kanal değiştirmez.
+
+| Kumanda Tuşu | İşlev |
+| :--- | :--- |
+| **CH+ / CH-** veya **Yukarı / Aşağı** | Sonraki / Önceki kanala geç (basılı/ardışık geçişte hızlı önizleme) |
+| **BACK (`461`)** | Menü açıkken menüyü kapatır; **yayın izlerken son 2 kanal arasında tek tuşla gidip gelir** |
+| **Kırmızı / Flashback / Sol (`403` / `1019` / `37`)** | Önceki kanala dön (liste açıkken **Kırmızı** favoriye ekler/çıkarır) |
+| **OK (`13`)** veya **LIST (`1056`)** | Kanal listesini, kategori sekmelerini (`Tümü`, `Ulusal`, `Haber`, `Spor`, `Belgesel`, `Çocuk`, `Müzik`, `Yerel`, `Favori ★`, `Radyo`) aç |
+| **Sarı (`405`)** | Yayın sırasında ses dilini değiştirir / Liste açıkken arama klavyesini açar |
+| **Mavi / INFO (`406` / `457`)** | Detaylı program bilgisi (EPG) ve sinyal kalitesi panelini aç/kapat |
+| **Sağ (`39`)** | Alt bilgi bandını (OSD + şu an/sonraki program) aç/kapat |
+| **0 – 9 Rakamlar** | Numara ile doğrudan kanal açma |
+| **EXIT** | Uygulamadan çık |
+
+---
+
+### 2. YouTube Lite (`org.local.ytlite` v2.0.0)
+Eski TV'lerin 768 MB – 1.5 GB RAM sınırında takılmadan çalışacak şekilde sıfırdan yazılmış hafif YouTube istemcisi:
+
+- **~31 MB Servis Belleği:** Resmi uygulamadaki ağır Cobalt/WebGL arayüzü yerine sade kartlı 720p grid arayüzü.
+- **Reklamsız + SponsorBlock:** Reklamları atlar, video içi sponsor/intro/outro bölümlerini SponsorBlock API üzerinden otomatik geçer.
+- **LG Donanım 1080p/720p Oynatma (Yerel Proxy + MPEG-DASH):** Video ve ses akışlarını birleştirmek için QtWebKit'in eski MSE motorunu zorlamak yerine, Node servisindeki yerleşik HTTP proxy üzerinden `sidx` atomlarını parse edip `SegmentList` `.mpd` manifesti üretir ve LG'ye özel `MPEG-DASH` `mediaOption` ile donanım dekoderine verir. Sorun çıkan nadir videolarda otomatik MP4 fallback yapar.
+- **Google Hesabı Girişi:** `google.com/device` (TV OAuth) ile güvenli oturum açarak **Abonelikler**, **Ana Sayfa Önerileri** ve **Beğenilenler** akışınızı senkronize eder (`ytlite_auth.json` sadece TV içinde saklanır).
+
+| Kumanda Tuşu (Gezinti) | İşlev |
+| :--- | :--- |
+| **Yön Tuşları + OK** | Kategori sekmeleri ve videolar arası gezinme / oynatma |
+| **Sarı (`405`)** | Hızlı arama klavyesini aç/kapat |
+| **Yeşil (`404`)** | Google hesabı giriş / hesap durumu penceresi |
+| **Kırmızı (`403`)** | Seçili videoyu yerel favorilere ekle/çıkar |
+| **BACK (`461`)** | 2 kez basıldığında temiz çıkış |
+
+| Kumanda Tuşu (Video Oynarken) | İşlev |
+| :--- | :--- |
+| **OK / Play / Pause** | Oynat / Duraklat |
+| **Sol / Sağ** | 10 saniye geri / ileri sar |
+| **Yukarı** | Video bilgi çubuğunu (OSD) aç/kapat |
+| **Aşağı** | İlgili/sıradaki videolar çekmecesini aç |
+| **Sarı (`405`)** | SponsorBlock aç/kapat |
+| **Mavi (`406`)** | Video çözünürlüğü değiştir (1080p / 720p / 480p / 360p) |
+| **BACK (`461`)** | Videoyu kapatıp listeye dön |
+
+---
+
+## Meraklısı İçin Detaylı Teknik Mimari
+
+### Sistem Betikleri (`system-scripts/`)
+Betikler `/var/lib/webosbrew/init.d/` altına yüklenir ve sistem bölümlerine (`/usr`, `/etc`) kalıcı dokunmadan yalnızca çalışma zamanı (runtime) iyileştirmesi yapar:
+
+| Dosya | Görev |
+| :--- | :--- |
+| `40-uydutv-priority` | `org.local.uydutv.service` (`nice -6`, `oom -450`), Uydu TV `QtWebProcess` (`nice -5`, `oom -400`), `tvservice` (`nice -5`, `oom -350`) ve `iepg` (`nice -1`, `oom -150`) süreçlerine öncelik verir; arka planda kalmış 64 MB üstü boş `QtWebProcess` süreçlerini temizler (`--watch` kilidi ile tek örnek çalışır). |
+| `50-uydutv-elevate` | Her açılışta `elevate-service` + `ls-control scan-services` çalıştırarak `org.local.uydutv.service` ve `org.local.ytlite.service` servislerinin `luna://com.webos.service.tv.broadcast` gibi korumalı bus'lara erişimini korur. |
+| `60-system-debloat` | Açılıştan 25 sn sonra telemetri/kullanılmayan servisleri (`rdxd`, `crashd`, `pushmanager`, `second-screen-gateway`, `miracast`, `dmr`, `alljoyn-daemon`, `sdx`, vb.) çalışma zamanında durdurur; arka plandaki ölü `browser`/`discovery`/`livetv` pencerelerini kapatır (ön planda aktifse dokunmaz!); `swappiness=60`, `vfs_cache_pressure=120`, `min_free_kbytes=16384` ayarlar ve tarayıcı geçici önbelleklerini temizler. |
+| `70-uydutv-autostart` | TV soğuk açılışta stok Live TV'yi kapatıp yerine `org.local.uydutv` uygulamasını başlatır. Kullanıcı kumandadan zaten HDMI, Ayarlar veya YouTube'a geçmişse kesinlikle odak çalmaz. |
+
+### Geri Alma / Kaldırma (Tamamen Güvenli)
+Hiçbir sistem dosyası değiştirilmediği için her şeyi birkaç saniyede eski haline getirebilirsiniz:
+```sh
+# TV Telnet oturumunda:
+rm -f /var/lib/webosbrew/init.d/40-uydutv-priority \
+      /var/lib/webosbrew/init.d/50-uydutv-elevate \
+      /var/lib/webosbrew/init.d/60-system-debloat \
+      /var/lib/webosbrew/init.d/70-uydutv-autostart
+luna-send -n 1 palm://com.webos.appInstallService/dev/remove '{"id":"org.local.uydutv","subscribe":false}'
+luna-send -n 1 palm://com.webos.appInstallService/dev/remove '{"id":"org.local.ytlite","subscribe":false}'
+```
+Sonrasında TV'yi yeniden başlattığınızda cihaz fabrika çalışma zamanı davranışına döner.
+
+### Eski webOS Platform Kısıtları (Geliştiriciler İçin Notlar)
+- **JavaScript Motoru (Servis):** webOS 2.x üzerindeki Node.js **v0.10.x** sürümüdür. Yalnızca katı **ES5** yazın; `"use strict"` altında `if (...) { function foo() {} }` yasaktır, mutlaka `var foo = function () {}` kullanın ve `uncaughtException` + HTTP socket `error`/`EPIPE` olaylarını yakalayın.
+- **Tarayıcı Motoru (UI):** **Qt5WebKit 5.2** (2014–2015 dönemi). CSS `var(--degisken)`, CSS Grid, flexbox `gap`, `fetch()`, `Promise` veya ES6 ok fonksiyonları desteklenmez. Layout için `inline-block` / `table`, API çağrıları için `PalmServiceBridge`, dinamik renklendirme için JS üzerinden doğrudan `element.style` güncellemeleri kullanın.
+
+---
+
+## Yaşadığımız Gerçek Sorunlar ve Çözümleri
+
+Bu projeyi geliştirirken eski webOS cihazlarda karşılaştığımız tüm kritik hatalar ve kalıcı çözümleri:
+
+### 1. İkinci Yeniden Başlatmada Root ve Her Şeyin Silinmesi!
+- **Sorun:** Homebrew root yapıldıktan sonraki ilk yeniden başlatmada her şey çalışıyor, ancak **ikinci yeniden başlatmadan sonra** `/media/developer` tamamen temizleniyor ve tüm uygulamalar yok oluyordu.
+- **Kök Neden:** TV'de **LG Developer Mode (`com.palmdts.devmode`)** uygulaması kurulu kaldığında `/etc/init/devmode.conf` ve `start-devmode.sh` devreye giriyor. Homebrew kendi root bayrağı için `/var/luna/preferences/devmode_enabled` yolunu kullanıyor; Developer Mode sunucu oturumu zaman aşımına/hataya düştüğünde `start-devmode.sh` bu bayrağı siliyor ve bir sonraki açılışta `rm -rf /media/developer` tetikleniyor! Ayrıca `Quick Start+` açıkken hızlı ardışık reboot atılması Failsafe sayacını tetikleyebiliyor.
+- **Çözüm:**
+  1. Homebrew root kurulduktan hemen sonra TV'den **Developer Mode uygulamasını tamamen kaldırın**.
+  2. `Quick Start+` ayarını kapatın.
+  3. İki yeniden başlatma arasında en az ~60 saniye bekleyin.
+
+### 2. `Servis başlatılamadı: not permitted to send to com.webos.service.tv.broadcast`
+- **Sorun:** IPK başarıyla yüklenmesine rağmen Uydu TV yayın hattını açarken yetki hatası veriyordu.
+- **Kök Neden:** `webos-service` kütüphanesi varsayılan olarak sadece `com.palm.`, `com.lge.` ve `com.webos.` önekli servislerde özel bus (`privateHandle`) üzerinden gönderim yapıyor; `org.local.*` servisleri public bus'ta kaldığı için korumalı `tv.broadcast` servisine ulaşamıyor.
+- **Çözüm:** Çift katmanlı çözüm uygulandı:
+  1. `service.js` başında `if (service.privateHandle) { service.sendingHandle = service.privateHandle; }` satırı eklendi.
+  2. Homebrew `elevate-service` + `ls-control scan-services` hem kurulumda hem her açılışta (`50-uydutv-elevate`) çalıştırıldı.
+
+### 3. Node.js Servisinin 5 Saniye Sonra Kapanması (`activityManager` Timeout)
+- **Sorun:** Kanal değiştirme veya YouTube video proxy'si çalışırken Node servisi 5 saniye sonra kendiliğinden sonlanıyor, bağlantı kopuyordu.
+- **Çözüm:** Abonelik (`keepAlive` / `watchState`) açıkken `service.activityManager.exitOnTimeout = false` yapılıp `_stopTimer()` çağrıldı; uygulama kapandığında ise bellek israfı olmaması için zamanlayıcı geri açıldı.
+
+### 4. YouTube'da `MediaSource.addSourceBuffer` ile Siyah Ekran / `SIGABRT` Çökmesi
+- **Sorun:** Standart DASH/MSE 1.0 oynatıcıları eski `QtWebProcess` üzerinde `SIGABRT` ile uygulamayı çökertiyordu.
+- **Çözüm:** Tarayıcıdaki MSE motoru hiç kullanılmadı. Bunun yerine Node servisindeki yerel HTTP proxy video/ses akışlarının `sidx` indeksini okuyup **LG televizyonun yerel medya oynatıcısının beklediği** `type='application/dash+xml;mediaOption={"mediaTransportType":"MPEG-DASH"}'` uyumlu `SegmentList` `.mpd` manifestini üretir; hata veren nadir akışlarda anında tek dosya MP4 formatına düşer.
+
+### 5. TV Açılışında Stok Live TV'nin Tekrar Öne Çıkması (Boot Race Condition)
+- **Sorun:** Açılışta Uydu TV başlatılsa bile webOS'un kendi `com.webos.app.livetv` uygulaması birkaç saniye sonra öne gelip Uydu TV'yi arkaya itiyordu.
+- **Çözüm:** `70-uydutv-autostart` betiği açılışta ön plandaki uygulamayı izler (`getForegroundAppInfo`), yalnızca boş/`home`/`livetv` durumunda önce `livetv` uygulamasını kapatıp (`closeByAppId`) 1 sn sonra `org.local.uydutv` başlatır ve 3 sn sonra doğrular. Kullanıcı çoktan HDMI veya YouTube açtıysa müdahale etmeden çıkar.
+
+### 6. Sihirli Kumanda (Magic Remote) İmleci Yüzünden İstemeden Kanal Değişmesi
+- **Sorun:** Ekranda pembe imleç aktifken yön tuşuna basıldığında televizyon imleci gizlemek yerine hemen sonraki kanala atlıyordu.
+- **Çözüm:** `cursorStateChange` olayı + `1536`/`1537` tuş kodları ve 450 ms'lik bir koruma penceresi (`CURSOR_DISMISS_GUARD_MS`) eklenerek imleç gizleme basışının kanal değiştirmesi engellendi.
+
+### 7. YouTube Bot Koruması ve Arama Parametresi
+- **Sorun:** Bazı InnerTube istemcileri "Sign in to confirm you're not a bot" uyarısı döndürüyor veya arama sonuçlarında oynatılamayan playlist/kanal karışıyordu.
+- **Çözüm:** Oynatma ve arama için taze `visitor_id` ile `ANDROID_VR 1.65.10` istemcisi, aramada sadece videoları getiren `params: "EgIQAQ=="` filtresi ve eski `FEtrending` yerine güncel ana akışlar kullanıldı.
+
+---
+
+## Uyarılar ve Lisans
+- Bu projedeki kodlar **LG 49UF8507-ZB (webOS 2.2.x)** üzerinde canlı olarak geliştirilip doğrulanmıştır; farklı LG webOS 2.x/3.x modellerinde tuş kodları veya `tv.broadcast` alanları küçük farklılıklar gösterebilir (sorun yaşarsanız `AI-PROMPT.md` ile kendi TV çıktınızı yapay zekaya inceletip kolayca uyarlayabilirsiniz).
+- Tüm kullanım kullanıcı sorumluluğundadır. MIT Lisansı ile paylaşılmıştır — katkılar, issue'lar ve PR'lar açıktır.

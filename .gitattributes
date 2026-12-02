@@ -1,0 +1,8 @@
+* text=auto
+system-scripts/40-uydutv-priority text eol=lf
+system-scripts/50-uydutv-elevate text eol=lf
+system-scripts/60-system-debloat text eol=lf
+system-scripts/70-uydutv-autostart text eol=lf
+*.sh text eol=lf
+*.ipk binary
+*.png binary

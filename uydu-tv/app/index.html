@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Uydu TV</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Full-screen transparent hit surface for Magic Remote pointer clicks -->
+  <div id="stage" class="stage"></div>
+
+  <!-- Startup / Status Card (webOS Moonstone style) -->
+  <div id="boot-card" class="boot-card">
+    <div class="boot-brand">
+      <span class="boot-pill">LIVE</span>
+      <span class="boot-title">Uydu TV</span>
+    </div>
+    <div id="boot-msg" class="boot-msg">Yayın hattı açılıyor…</div>
+  </div>
+
+  <!-- Top-Right Digit Entry Overlay -->
+  <div id="digit-box" class="digit-box hidden">
+    <div id="digit-num" class="digit-num"></div>
+    <div id="digit-match" class="digit-match"></div>
+  </div>
+
+  <!-- Top-Left webOS Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Bottom Sleek webOS 2.x Channel Banner (single-show + browse preview) -->
+  <div id="osd" class="osd hidden">
+    <div id="osd-accent" class="osd-accent"></div>
+    <div class="osd-main">
+      <div id="osd-num-col" class="osd-num-col">
+        <div id="osd-num" class="osd-num">--</div>
+        <div id="osd-mode" class="osd-mode">ULUSAL</div>
+      </div>
+      <div class="osd-info">
+        <div class="osd-row">
+          <span id="osd-name" class="osd-name">Hazırlanıyor…</span>
+          <span id="osd-badges" class="osd-badges"></span>
+        </div>
+        <!-- Live EPG Now & Next Preview (instant during browse!) -->
+        <div id="osd-epg" class="osd-epg hidden">
+          <div class="epg-now-line">
+            <span id="epg-now-title" class="epg-now-title"></span>
+            <span id="epg-now-time" class="epg-now-time"></span>
+          </div>
+          <div class="epg-bar-row">
+            <div class="epg-track"><div id="epg-fill" class="epg-fill"></div></div>
+            <span id="epg-next" class="epg-next"></span>
+          </div>
+        </div>
+        <div class="osd-meta">
+          <span id="osd-dot" class="dot"></span>
+          <span id="osd-status">Bağlanıyor…</span>
+          <span id="osd-timing" class="osd-timing"></span>
+        </div>
+      </div>
+      <div class="osd-side">
+        <div id="osd-clock" class="osd-clock"></div>
+        <div id="osd-count" class="osd-count"></div>
+      </div>
+    </div>
+    <div class="osd-keys">
+      <span><b>CH+/-</b> Hızlı Geçiş</span>
+      <span id="act-list" class="osd-act"><b>OK / LIST</b> Liste &amp; Arama</span>
+      <span><b>0-9</b> Numara</span>
+      <span id="act-prev" class="osd-act"><b>Geri</b> Son Kanal</span>
+      <span id="act-audio" class="osd-act k-yellow"><b>●</b> Ses</span>
+      <span id="act-info" class="osd-act k-blue"><b>●</b> Bilgi</span>
+      <span><b>EXIT</b> Çıkış</span>
+    </div>
+  </div>
+
+  <!-- Fast Windowed Channel List + Built-in Zero-Lag Search -->
+  <div id="list-panel" class="list-panel hidden">
+    <div class="list-header">
+      <div class="list-top">
+        <div class="list-title">Kanal Listesi</div>
+        <div id="search-box" class="search-box">
+          <span class="search-icon">⌕</span>
+          <span id="search-text" class="search-text search-placeholder">Sarı tuş ile kanal ara…</span>
+        </div>
+      </div>
+      <div id="list-tabs" class="list-tabs"></div>
+      <!-- Compact Zero-Lag Inline Keyboard -->
+      <div id="kb-wrap" class="kb-wrap hidden">
+        <div id="kb-grid" class="kb-grid"></div>
+      </div>
+    </div>
+    <div id="list-rows" class="list-rows"></div>
+    <div id="list-epg" class="list-epg"></div>
+    <div class="list-footer">
+      <span id="list-pos">0 / 0</span>
+      <span><b>▲▼</b> Seç · <b>CH+/-</b> Sayfa · <b>◀▶</b> Sekme · <b class="k-yellow-txt">Sarı</b> Ara · <b class="k-red-txt">Kırmızı</b> ★</span>
+    </div>
+  </div>
+
+  <!-- Technical / Program & Signal Info Overlay -->
+  <div id="info-panel" class="info-panel hidden">
+    <div class="info-title">Yayın &amp; Program Bilgisi</div>
+    <div id="info-prog" class="info-prog hidden">
+      <div id="info-prog-title" class="info-prog-title"></div>
+      <div id="info-prog-time" class="info-prog-time"></div>
+      <div id="info-prog-desc" class="info-prog-desc"></div>
+    </div>
+    <div id="info-body" class="info-body"></div>
+    <div class="info-foot">Kapatmak için Mavi, Bilgi, Geri veya ekrana tıklayın</div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

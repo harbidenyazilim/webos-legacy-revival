@@ -1,0 +1,9 @@
+{
+  "id": "org.local.ytlite.service",
+  "description": "Super-lite Ad-Free YouTube + SponsorBlock + Local DASH Proxy Service",
+  "services": [
+    {
+      "name": "org.local.ytlite.service"
+    }
+  ]
+}

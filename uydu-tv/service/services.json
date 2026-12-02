@@ -1,0 +1,9 @@
+{
+  "id": "org.local.uydutv.service",
+  "description": "Uydu TV fast broadcast controller service",
+  "services": [
+    {
+      "name": "org.local.uydutv.service"
+    }
+  ]
+}

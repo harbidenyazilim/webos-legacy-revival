@@ -1,0 +1,37 @@
+#!/bin/sh
+# Safe, runtime-only debloat & VM tuning for memory-constrained LG webOS TVs.
+
+run_debloat() {
+  for job in second-screen-gateway dmr miracast girafficava pushmanager rdxd update smartkey crashd webos-preload-manager cbox; do
+    stop "$job" >/dev/null 2>&1 || true
+  done
+
+  for proc in /usr/sbin/sdx com.webos.service.dial com.webos.service.membership /usr/sbin/ajservice alljoyn-daemon /usr/sbin/upnpd /usr/sbin/nlp /usr/bin/uploadd; do
+    pkill -TERM -f "$proc" >/dev/null 2>&1 || true
+  done
+
+  fg=$(luna-send -n 1 palm://com.webos.applicationManager/getForegroundAppInfo '{}' 2>/dev/null | sed -n 's/.*"appId":"\([^"]*\)".*/\1/p')
+  for app in com.webos.app.livetv com.webos.app.hdmi1 com.webos.app.hdmi2 com.webos.app.hdmi3 com.webos.app.hdmi4 com.webos.app.browser com.webos.app.discovery; do
+    if [ "$fg" != "$app" ]; then
+      luna-send -n 1 palm://com.webos.applicationManager/closeByAppId "{\"id\":\"$app\"}" >/dev/null 2>&1 || true
+    fi
+  done
+
+  [ -w /proc/sys/vm/swappiness ] && echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
+  [ -w /proc/sys/vm/vfs_cache_pressure ] && echo 120 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+  [ -w /proc/sys/vm/min_free_kbytes ] && echo 16384 > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
+
+  rm -rf /tmp/qmlcache/* /var/luna/data/browser/Cache/* /var/luna/data/browser/GPUCache/* >/dev/null 2>&1 || true
+}
+
+case "$1" in
+  --now)
+    run_debloat
+    ;;
+  --boot|"")
+    (
+      sleep 25
+      run_debloat
+    ) </dev/null >/dev/null 2>&1 &
+    ;;
+esac
